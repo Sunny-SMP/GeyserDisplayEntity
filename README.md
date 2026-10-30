@@ -67,6 +67,35 @@ Bedrock can only scale an entity evenly and turn it about the vertical axis, so 
 
 `display_transforms.json` is written by the Bedrock converter next to `custom_item_mappings.json`: the `fixed` transform of every custom item model, by `item_model` id. Copy it into the extension's folder (`extensions/geyserdisplayentity/display_transforms.json`); it's read on startup and on `/reload`. Without it, frames behave as in Geyser.
 
+### Scale
+With `vanilla-scale` on, a display's Java scale is applied as the Bedrock entity's own scale. The item rig's scale properties stay at 1 then, as scaling both would apply it twice. The rig's translation is divided by the scale, since the entity's scale also scales the rig, and `y-offset` is multiplied by it, since Bedrock grows a scaled entity from its feet and Java grows the item from its centre.
+
+### Configuration
+These options are at the top of `config.yml`. All of them need a restart.
+
+| Option | Default | Effect |
+|---|---|---|
+| `draw.item-displays` | `true` | Draw item displays |
+| `draw.block-displays` | `true` | Draw block displays |
+| `draw.item-frames` | `true` | Draw furniture in item frames as 3D models (see above) |
+| `resource-pack.register` | `false` | Register the resource pack bundled in the jar with Geyser |
+
+A missing `draw` option counts as `true`, so configs from before these options keep their behaviour. A `draw` option that's off leaves that entity type to Geyser. Item frames then stay Geyser's frame blocks. Geyser doesn't handle block or item displays itself: Geyser before GeyserMC/Geyser#6832 skips them, and later Geyser logs a translator error for each one (5 per player session, all of them in debug mode).
+
+Leave `resource-pack.register` off when the pack is already in Geyser's packs folder, or Bedrock players get it twice.
+
+### Replacing Geyser's entity definitions
+Geyser builds an `EntityTypeDefinition` (factory, size, metadata translators) for every Java entity type it handles, and looks it up whenever an entity spawns. `EntityUtils.replaceJavaDefinition` puts this extension's definitions in its place, from `GeyserDefineEntityPropertiesEvent`.
+
+Geyser looks definitions up in `BuiltInJavaRegistries.ENTITY_TYPE`. It fires the entity events before freezing that registry, so it still takes new entries, but it refuses a second entry for the same id and has no way to remove one. So:
+- Block and item displays aren't handled by Geyser and have no entry. They're registered.
+- Item frames and glow item frames already have Geyser's entry. That entry is given the new definition through reflection (the private `SimpleJavaRegistry.byId` map and `RegistryEntryData.data` field). The registry builds its value lookup when it's frozen, after the events, so it picks up the new definition.
+- Geyser before GeyserMC/Geyser#6832 looked definitions up in `Registries.JAVA_ENTITY_TYPES` instead. When that field exists, the definition is written there too.
+
+The extension's definitions are built with `build(false)`, which leaves them out of Geyser's registries, so only `replaceJavaDefinition` adds them and the `draw` options can leave them out. A plain `build()` would register them straight away.
+
+This works on Geyser from before and after #6832 (checked on both by starting Geyser standalone with the extension and reading back what the registry holds). It depends on private Geyser fields, so a Geyser change can break it without a compile error: startup then logs `Error in load`, caused by `Couldn't replace the entity definition of ...`, and that entity type and the ones after it are left to Geyser.
+
 ### Mappings
 - A mapping can match the Java `item_model` component with `item-model: "namespace:path"`. Unlike `item-identifier`, it stays the same when the Bedrock pack is rebuilt and the converter generates new Bedrock identifiers.
 
@@ -79,7 +108,7 @@ Bedrock can only scale an entity evenly and turn it about the vertical axis, so 
 - `tools/build_pack.py` sets the manifest version from a hash of the pack's contents, so Bedrock clients download it again when it changes.
 
 ### Build
-- Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork) from the SunnyInfra repository instead of `org.geysermc.geyser`.
+- Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork, `2.12.1-SNAPSHOT`) from the SunnyInfra repository instead of `org.geysermc.geyser`.
 - Java 25 toolchain (was 21), Shadow 9.6.1, newer Gradle wrapper, and a `gradle.properties` with build caching and configuration cache turned on.
 - Group is `net.sunnysmp`.
 
@@ -94,6 +123,7 @@ You can contact us on our Discord: https://discord.gg/NNNaUdAbpP
 
 # Credits
 - Most of the code comes from [Kastle's branch](https://github.com/Kas-tle/Geyser/tree/feature/display-entities)
+- The `draw` options, the `vanilla-scale` fixes, bundling the resource pack and its content-hash version are by Camden Cove, from [imaginefun/GeyserDisplayEntity](https://github.com/imaginefun/GeyserDisplayEntity/commits/imaginefun/) ([de1ffdd](https://github.com/imaginefun/GeyserDisplayEntity/commit/de1ffddca70f529977171169b60e69479172909a), [3dfb9d2](https://github.com/imaginefun/GeyserDisplayEntity/commit/3dfb9d21b600d786e6d57821a7db8246d545e8bb), [76417cd](https://github.com/imaginefun/GeyserDisplayEntity/commit/76417cd0ea7ccad5b352eb7bfc6443dc2be7aed3), [bdabd58](https://github.com/imaginefun/GeyserDisplayEntity/commit/bdabd58faebdc2c7d37a274902338b399cff800d))
 
 # License
 GeyserDisplayEntity is licensed under the [AGPL-3.0 license](LICENSE)
