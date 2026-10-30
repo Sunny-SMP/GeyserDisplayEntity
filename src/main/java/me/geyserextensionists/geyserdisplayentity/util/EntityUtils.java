@@ -7,12 +7,20 @@ import org.geysermc.geyser.api.entity.property.GeyserEntityProperty;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntitiesEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
 import org.geysermc.geyser.api.util.Identifier;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
+import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.GeyserEntityType;
 import org.geysermc.geyser.entity.VanillaEntityType;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.SimpleMappedRegistry;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.java.RegistryEntryData;
+import org.geysermc.geyser.registry.java.SimpleJavaRegistry;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 
+import java.lang.reflect.Field;
 import java.util.Collection;
 
 public class EntityUtils {
@@ -34,10 +42,37 @@ public class EntityUtils {
         return (BedrockEntityDefinition) customDefinition;
     }
 
+    // Geyser registers every vanilla entity type in BuiltInJavaRegistries.ENTITY_TYPE and fires the entity events before
+    // freezing it, but the registry refuses a second entry for the same id. So the existing entry is given the new
+    // definition instead. Geyser before GeyserMC/Geyser#6832 also looks entities up in Registries.JAVA_ENTITY_TYPES.
+    @SuppressWarnings("unchecked")
     public static void replaceJavaDefinition(EntityType javaType, VanillaEntityType<?> definition) {
-        GeyserEntityType geyserType = GeyserEntityType.ofVanilla(javaType);
-        // Vanilla identifiers resolve through GeyserEntityType; no separate identifier registry is needed.
-        Registries.JAVA_ENTITY_TYPES.register(geyserType, definition);
+        try {
+            Field byId = SimpleJavaRegistry.class.getDeclaredField("byId");
+            byId.setAccessible(true);
+            RegistryEntryData<?> entry = ((Int2ObjectMap<RegistryEntryData<?>>) byId.get(BuiltInJavaRegistries.ENTITY_TYPE)).get(javaType.ordinal());
+            if (entry == null) {
+                throw new IllegalStateException("No entity type registered for " + javaType);
+            }
+            Field data = RegistryEntryData.class.getDeclaredField("data");
+            data.setAccessible(true);
+            data.set(entry, definition);
+
+            Field legacy = legacyJavaEntityTypes();
+            if (legacy != null) {
+                ((SimpleMappedRegistry<GeyserEntityType, EntityTypeDefinition<?>>) legacy.get(null)).register(GeyserEntityType.ofVanilla(javaType), definition);
+            }
+        } catch (ReflectiveOperationException err) {
+            throw new IllegalStateException("Couldn't replace the entity definition of " + javaType, err);
+        }
+    }
+
+    private static @Nullable Field legacyJavaEntityTypes() {
+        try {
+            return Registries.class.getField("JAVA_ENTITY_TYPES");
+        } catch (NoSuchFieldException err) {
+            return null;
+        }
     }
 
     public static void registerFloat(GeyserDefineEntityPropertiesEvent event, Collection<GeyserEntityProperty<?>> existing, Identifier entityIdentifier, String propertyIdentifier, float min, float max, float defaultValue) {

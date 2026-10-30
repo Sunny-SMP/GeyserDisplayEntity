@@ -17,8 +17,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.sunnysmp.geyser:core:2.12.0-SNAPSHOT")
-    compileOnly("net.sunnysmp.geyser:api:2.12.0-SNAPSHOT")
+    compileOnly("net.sunnysmp.geyser:core:2.12.1-SNAPSHOT")
+    compileOnly("net.sunnysmp.geyser:api:2.12.1-SNAPSHOT")
 
     implementation("org.spongepowered:configurate-yaml:4.2.0-GeyserMC-SNAPSHOT")
 }
