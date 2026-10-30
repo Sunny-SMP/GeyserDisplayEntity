@@ -48,4 +48,5 @@ tasks.processResources {
     filesMatching("extension.yml") {
         expand(props)
     }
+    from("packs/GeyserDisplayEntityPack.mcpack")
 }
