@@ -18,6 +18,7 @@ import org.geysermc.geyser.registry.SimpleMappedRegistry;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.java.RegistryEntryData;
 import org.geysermc.geyser.registry.java.SimpleJavaRegistry;
+import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 
 import java.lang.reflect.Field;
@@ -42,9 +43,10 @@ public class EntityUtils {
         return (BedrockEntityDefinition) customDefinition;
     }
 
-    // Geyser registers every vanilla entity type in BuiltInJavaRegistries.ENTITY_TYPE and fires the entity events before
-    // freezing it, but the registry refuses a second entry for the same id. So the existing entry is given the new
-    // definition instead. Geyser before GeyserMC/Geyser#6832 also looks entities up in Registries.JAVA_ENTITY_TYPES.
+    // Geyser looks entity types up in BuiltInJavaRegistries.ENTITY_TYPE, and fires the entity events before freezing it.
+    // Types Geyser doesn't handle (block and item displays) have no entry yet and are registered. Types it does handle
+    // (item frames) can't be registered twice, so their existing entry is given the new definition. Geyser before
+    // GeyserMC/Geyser#6832 also looks entities up in Registries.JAVA_ENTITY_TYPES.
     @SuppressWarnings("unchecked")
     public static void replaceJavaDefinition(EntityType javaType, VanillaEntityType<?> definition) {
         try {
@@ -52,11 +54,12 @@ public class EntityUtils {
             byId.setAccessible(true);
             RegistryEntryData<?> entry = ((Int2ObjectMap<RegistryEntryData<?>>) byId.get(BuiltInJavaRegistries.ENTITY_TYPE)).get(javaType.ordinal());
             if (entry == null) {
-                throw new IllegalStateException("No entity type registered for " + javaType);
+                BuiltInJavaRegistries.ENTITY_TYPE.register(javaType.ordinal(), MinecraftKey.identifierToKey(GeyserEntityType.ofVanilla(javaType).identifier()), definition);
+            } else {
+                Field data = RegistryEntryData.class.getDeclaredField("data");
+                data.setAccessible(true);
+                data.set(entry, definition);
             }
-            Field data = RegistryEntryData.class.getDeclaredField("data");
-            data.setAccessible(true);
-            data.set(entry, definition);
 
             Field legacy = legacyJavaEntityTypes();
             if (legacy != null) {

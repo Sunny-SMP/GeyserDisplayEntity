@@ -130,7 +130,8 @@ public class GeyserDisplayEntity implements Extension {
                     .height(configManager.getConfig().getFloat("general.height")).width(0.001f)
                     .bedrockDefinition(BLOCK_DISPLAY_BEDROCK)
                     .addTranslator(MetadataTypes.BLOCK_STATE, BlockDisplayEntity::setDisplayedBlockState)
-                    .build();
+                    // build(false) leaves it out of Geyser's registries; replaceJavaDefinition registers it when it's drawn
+                    .build(false);
 
             ITEM_DISPLAY = VanillaEntityType.inherited(ItemDisplayEntity::new, slotDisplayBase)
                     .type(EntityType.ITEM_DISPLAY)
@@ -138,7 +139,8 @@ public class GeyserDisplayEntity implements Extension {
                     .bedrockDefinition(ITEM_DISPLAY_BEDROCK)
                     .addTranslator(MetadataTypes.ITEM_STACK, ItemDisplayEntity::setDisplayedItem)
                     .addTranslator(MetadataTypes.BYTE, ItemDisplayEntity::setDisplayType)
-                    .build();
+                    // build(false) leaves it out of Geyser's registries; replaceJavaDefinition registers it when it's drawn
+                    .build(false);
 
             if (configManager.isDrawBlockDisplays()) EntityUtils.replaceJavaDefinition(EntityType.BLOCK_DISPLAY, BLOCK_DISPLAY);
             if (configManager.isDrawItemDisplays()) EntityUtils.replaceJavaDefinition(EntityType.ITEM_DISPLAY, ITEM_DISPLAY);
