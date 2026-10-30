@@ -30,6 +30,8 @@ public class ConfigManager {
     private boolean drawBlockDisplays = true;
     private boolean drawItemFrames = true;
 
+    private boolean registerPack = false;
+
     public ConfigManager(GeyserDisplayEntity extension) {
         this.extension = extension;
 
@@ -52,6 +54,8 @@ public class ConfigManager {
         this.drawItemDisplays = !config.contains("draw.item-displays") || config.getBoolean("draw.item-displays");
         this.drawBlockDisplays = !config.contains("draw.block-displays") || config.getBoolean("draw.block-displays");
         this.drawItemFrames = !config.contains("draw.item-frames") || config.getBoolean("draw.item-frames");
+
+        this.registerPack = config.getBoolean("resource-pack.register");
 
         if (!Files.exists(GeyserDisplayEntity.getExtension().dataFolder().resolve("Entities"))) {
             FileUtils.createFiles(GeyserDisplayEntity.getExtension(), "Entities/item-displays.yml");
@@ -151,5 +155,9 @@ public class ConfigManager {
 
     public boolean isDrawItemFrames() {
         return drawItemFrames;
+    }
+
+    public boolean isRegisterPack() {
+        return registerPack;
     }
 }

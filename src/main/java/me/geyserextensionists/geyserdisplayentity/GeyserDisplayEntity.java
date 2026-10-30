@@ -168,6 +168,7 @@ public class GeyserDisplayEntity implements Extension {
 
     @Subscribe
     public void onDefineResourcePacks(GeyserDefineResourcePacksEvent event) {
+        if (!configManager.isRegisterPack()) return;
         Path pack = dataFolder().resolve(PACK_FILE);
         try (InputStream bundled = getClass().getClassLoader().getResourceAsStream(PACK_FILE)) {
             if (bundled == null) {

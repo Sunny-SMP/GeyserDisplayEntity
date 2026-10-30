@@ -5,6 +5,11 @@ draw:
   # Furniture in item frames, drawn as 3D models (needs display_transforms.json, see the README)
   item-frames: true
 
+resource-pack:
+  # Register the resource pack bundled in the jar with Geyser. Leave it off if the pack is already in Geyser's packs
+  # folder, or Bedrock players get it twice. Changes need a restart.
+  register: false
+
 # General display options
 general:
   # The height of display entity

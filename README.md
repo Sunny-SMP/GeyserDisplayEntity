@@ -75,7 +75,8 @@ Bedrock can only scale an entity evenly and turn it about the vertical axis, so 
 - `geyser:block_display` is the block cube: six geometries `geometry.geyser_block_<face>` sharing one bone chain, each drawn by its `controller.render.geyser_block_<face>` with the face's texture (`geyser:bf_*`) and box (`geyser:bx*`/`by*`/`bz*`), animated by `animation.geyser_block`.
 - `geyser:item_display` switches from its item rig to the block cube when `geyser:b_mode` is 1.
 - `geometry.display` has a `body` bone at the end of the rig, so chest-slot attachables (custom items on item displays) get the display's translation, rotation and scale instead of hanging off the entity's root.
-- Pack version is 1.5.0.
+- The pack is bundled in the jar. With `resource-pack.register: true` the extension registers it with Geyser at startup; otherwise put `packs/GeyserDisplayEntityPack.mcpack` in Geyser's packs folder.
+- `tools/build_pack.py` sets the manifest version from a hash of the pack's contents, so Bedrock clients download it again when it changes.
 
 ### Build
 - Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork) from the SunnyInfra repository instead of `org.geysermc.geyser`.
