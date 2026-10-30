@@ -3,7 +3,7 @@ draw:
   item-displays: true
   block-displays: true
   # Furniture in item frames, drawn as 3D models (needs display_transforms.json, see the README)
-  item-frames: false
+  item-frames: true
 
 # General display options
 general:
