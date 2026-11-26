@@ -93,6 +93,8 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     private boolean mappingApplied = false;
     private BlockDefinition itemBlock;
     private BlockShapes.Shape itemShape;
+    // A plain vanilla flat item drawn by the block cube as a sprite box; its display transforms replace block.json's
+    private BlockShapes.Sprite sprite;
     // A plain vanilla item drawn by the item rig, which takes Java's whole rotation in its bones
     private boolean plainRig;
 
@@ -267,8 +269,9 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         return modelOrigin();
     }
 
+    // A block item whose Java model is a sprite (doors, ...) isn't drawn as its block
     protected BlockDefinition fallingBlockDefinition() {
-        return itemBlock;
+        return sprite != null ? null : itemBlock;
     }
 
     private Kind wantedKind() {
@@ -469,8 +472,12 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         }
     }
 
-    // Display transforms of vanilla's block/block.json, the parent of every block item model
+    // Display transforms of a sprite's own model, or else of vanilla's block/block.json, the parent of every block item model
     private ModelTransform modelTransform() {
+        if (sprite != null && displayType != DisplayType.NONE && displayType.ordinal() - 1 < sprite.transforms().length) {
+            float[] t = sprite.transforms()[displayType.ordinal() - 1];
+            return ModelTransform.of(t[0], t[1], t[2], t[3], t[4], t[5], t[6]);
+        }
         return switch (displayType) {
             case FIXED -> ModelTransform.of(0, 0, 0, 0, 0, 0, 0.5f);
             case GROUND -> ModelTransform.of(0, 3, 0, 0, 0, 0, 0.25f);
@@ -580,6 +587,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             this.item = ItemData.AIR;
             this.itemBlock = null;
             this.itemShape = null;
+            this.sprite = null;
             this.plainRig = false;
             setInvisible(true);
             removeHead();
@@ -597,6 +605,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             this.itemShape = null;
             this.mappingApplied = false;
             this.custom = false;
+            this.sprite = null;
             this.plainRig = false;
             updateMainHand(session);
             return;
@@ -677,6 +686,9 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
                 || (data.get(DataComponentTypes.ITEM_MODEL) == null && data.get(DataComponentTypes.CUSTOM_MODEL_DATA) == null);
         boolean plainBlock = plain && itemBlock != null;
         boolean plainItem = plain && itemBlock == null;
+        // Flat items (swords, books, door items, ...) are drawn as their sprite, which takes Java's whole transform
+        this.sprite = plain && itemShape == null ? BlockShapes.forSprite(javaID) : null;
+        if (sprite != null) this.itemShape = sprite.shape();
         boolean wasPlainRig = plainRig;
         this.plainRig = plainItem && !custom && !mappingApplied;
         if (plainRig != wasPlainRig && kind == Kind.ITEM_RIG) {

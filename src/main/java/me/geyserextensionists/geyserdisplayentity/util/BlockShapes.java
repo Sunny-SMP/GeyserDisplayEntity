@@ -28,6 +28,16 @@ public final class BlockShapes {
     public record Shape(float[] from, float[] to, int[] faces, boolean translucent) {
     }
 
+    /**
+     * A flat item drawn as a sprite box.
+     *
+     * @param shape      the box, one pixel thick around z = 8, with the sprite on its south face and mirrored on its north
+     * @param transforms the model's display transform per {@code DisplayType} after NONE: translation xyz (pixels),
+     *                   rotation xyz (degrees) and scale
+     */
+    public record Sprite(Shape shape, float[][] transforms) {
+    }
+
     private record Rule(List<Map<String, String[]>> alternatives, int shape) {
         // Every listed property must have one of its values, in at least one alternative ("*" has none: always true)
         boolean matches(Map<String, String> properties) {
@@ -50,6 +60,9 @@ public final class BlockShapes {
     private static final List<Shape> shapes = new ArrayList<>();
     private static final Map<String, List<Rule>> blocks = new HashMap<>();
     private static final Map<String, Integer> items = new HashMap<>();
+    private static final Map<String, int[]> spriteShapes = new HashMap<>();
+    private static final Map<String, Sprite> sprites = new HashMap<>();
+    private static final Map<String, float[][]> spriteTransforms = new HashMap<>();
     private static final Map<Integer, Shape> stateCache = new ConcurrentHashMap<>();
 
     private BlockShapes() {
@@ -79,11 +92,25 @@ public final class BlockShapes {
                         blocks.computeIfAbsent(cols[1], k -> new ArrayList<>()).add(new Rule(alternatives, Integer.parseInt(cols[3])));
                     }
                     case "item" -> items.put(cols[1], Integer.parseInt(cols[2]));
+                    case "sprite" -> {
+                        float[][] transforms = new float[cols.length - 3][];
+                        for (int i = 0; i < transforms.length; i++) {
+                            String[] values = cols[3 + i].split(",");
+                            transforms[i] = new float[values.length];
+                            for (int j = 0; j < values.length; j++) transforms[i][j] = Float.parseFloat(values[j]);
+                        }
+                        spriteShapes.put(cols[1], new int[]{Integer.parseInt(cols[2])});
+                        spriteTransforms.put(cols[1], transforms);
+                    }
                     default -> {
                     }
                 }
             }
         }
+        // Shape lines come first, but resolve once all are read
+        spriteShapes.forEach((item, shape) -> sprites.put(item, new Sprite(shapes.get(shape[0]), spriteTransforms.get(item))));
+        spriteShapes.clear();
+        spriteTransforms.clear();
     }
 
     // "facing=east,half=bottom" or "north=true|false"; "" and "*" match everything
@@ -127,5 +154,12 @@ public final class BlockShapes {
     public static Shape forItem(String javaItem) {
         Integer index = items.get(javaItem);
         return index == null ? null : shapes.get(index);
+    }
+
+    /**
+     * The sprite of a flat item (one untinted layer), or null for items drawn otherwise.
+     */
+    public static Sprite forSprite(String javaItem) {
+        return sprites.get(javaItem);
     }
 }
