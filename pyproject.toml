@@ -1,0 +1,13 @@
+[project]
+name = "geyser-display-entity-tools"
+version = "0.0.0"
+description = "Generates the block renderer's data and textures and builds the Bedrock resource pack"
+# .python-version pins the interpreter `uv sync` and `uv run` use; this is only the floor (Pillow 13 needs 3.11).
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=13.0",
+]
+
+[tool.uv]
+# Scripts, not a library: install their dependencies, never build or install this as a package.
+package = false

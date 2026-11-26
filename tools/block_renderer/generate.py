@@ -15,7 +15,7 @@ show their main box. Multipart blocks whose other parts lie flat on a face of th
 bookshelf, the lines of redstone wire) get that face composited per blockstate into one texture. When a block has too
 many states for that, a face the main box leaves empty takes the texture of the first part drawn on it instead.
 
-Usage: uv run --with pillow python tools/block_renderer/generate.py <client.jar> [repo root]
+Usage: uv run tools/block_renderer/generate.py <client.jar> [repo root]
 """
 import hashlib, io, itertools, json, math, shutil, sys, zipfile
 from pathlib import Path
@@ -220,7 +220,7 @@ class Generator:
         self.textures[key] = index
         self.images[index] = image
         self.by_digest.setdefault((image.size, hashlib.sha256(image.tobytes()).hexdigest()), index)
-        alphas = {a for _, _, _, a in image.getdata()}
+        alphas = {a for _, _, _, a in image.get_flattened_data()}
         if any(0 < a < 255 for a in alphas):
             self.translucent.add(index)
         return index
@@ -600,7 +600,7 @@ def png(image):
         palette = [c for _, c in colours]
         index = {c: i for i, c in enumerate(palette)}
         indexed = Image.new("P", image.size)
-        indexed.putdata([index[px] for px in image.getdata()])
+        indexed.putdata([index[px] for px in image.get_flattened_data()])
         indexed.putpalette([v for c in palette for v in c[:3]])
         out = io.BytesIO()
         alpha = bytes(c[3] for c in palette)
