@@ -10,11 +10,13 @@ vanilla block textures and cut down to the block's box. This script produces:
   * pack/entity, pack/models/entity, pack/render_controllers, pack/animations - the files that list those textures.
 
 Only one box per model is used: the biggest element. Blocks made of several boxes (stairs, connected fences, ...)
-show their main box.
+show their main box. Multipart blocks whose other parts lie flat on a face of that box (the books of a chiseled
+bookshelf, the lines of redstone wire) get that face composited per blockstate into one texture. When a block has too
+many states for that, a face the main box leaves empty takes the texture of the first part drawn on it instead.
 
 Usage: uv run --with pillow python tools/block_renderer/generate.py <client.jar> [repo root]
 """
-import io, json, sys, zipfile
+import hashlib, io, itertools, json, math, sys, zipfile
 from pathlib import Path
 
 from PIL import Image
@@ -22,6 +24,13 @@ from PIL import Image
 FACES = ["north", "south", "east", "west", "up", "down"]
 NORMALS = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 DIRECTION = {v: k for k, v in NORMALS.items()}
+# The axis a face's plane is normal to, and whether the face sits on the box's low side (from) or high side (to)
+FACE_AXIS = {"north": 2, "south": 2, "east": 0, "west": 0, "up": 1, "down": 1}
+LOW_SIDE = {"north", "west", "down"}
+# How far apart (pixels) two faces may be and still count as one plane; models offset overlays slightly against z-fighting
+COPLANAR = 0.05
+# Most blockstates a multipart block may have for its faces to be composited per state
+MAX_COMPOSITE_STATES = 1024
 
 # Which Bedrock geometry face shows each Java face. The pack's bone space has Z flipped against Java's world axes,
 # so north and south swap.
@@ -82,6 +91,36 @@ def resolve_texture(textures, ref, depth=0):
     return None if not ref or ref.startswith("#") else (ref if ":" in ref else "minecraft:" + ref)
 
 
+def default_uv(element, name):
+    """Java's default UV of an element face, [u1, v1, u2, v2] in pixels: where the face sits in its 16x16 texture."""
+    (x1, y1, z1), (x2, y2, z2) = element["from"], element["to"]
+    return {
+        "north": (16 - x2, 16 - y2, 16 - x1, 16 - y1),
+        "south": (x1, 16 - y2, x2, 16 - y1),
+        "east": (16 - z2, 16 - y2, 16 - z1, 16 - y1),
+        "west": (z1, 16 - y2, z2, 16 - y1),
+        "up": (x1, z1, x2, z2),
+        "down": (x1, 16 - z2, x2, 16 - z1),
+    }[name]
+
+
+def face_plane(element, name):
+    return (element["from"] if name in LOW_SIDE else element["to"])[FACE_AXIS[name]]
+
+
+def turned(element, rot):
+    """An element's box turned by a blockstate rotation, as {"from", "to"} in pixels."""
+    corners = [apply(rot, (cx - 8, cy - 8, cz - 8)) for cx in (element["from"][0], element["to"][0])
+               for cy in (element["from"][1], element["to"][1]) for cz in (element["from"][2], element["to"][2])]
+    return {"from": [min(c[i] for c in corners) + 8 for i in range(3)],
+            "to": [max(c[i] for c in corners) + 8 for i in range(3)]}
+
+
+def unrotated(element):
+    rotation = element.get("rotation")
+    return not rotation or rotation.get("angle", 0) == 0
+
+
 def main_element(elements):
     def size(e):
         d = [abs(t - f) for f, t in zip(e["from"], e["to"])]
@@ -113,14 +152,13 @@ class Generator:
         self.translucent = set()
         self.shapes = {}        # shape tuple -> index
         self.images = {}        # index -> PIL image
+        self.by_digest = {}     # (size, sha256 of pixels) -> first index with those pixels
 
-    def texture(self, name, tint):
-        key = (name, tint)
-        if key in self.textures:
-            return self.textures[key]
+    def image(self, name, tint):
+        """A block texture as Java samples it (first animation frame, tint baked in), or None if it doesn't exist."""
         path = self.assets.location(name, "textures") + ".png"
         if path not in self.assets.names:
-            return -1
+            return None
         image = Image.open(io.BytesIO(self.assets.zip.read(path))).convert("RGBA")
         if image.height > image.width:  # animated strip: first frame
             image = image.crop((0, 0, image.width, image.width))
@@ -130,24 +168,156 @@ class Generator:
                 for py in range(image.height):
                     r, g, b, a = pixels[px, py]
                     pixels[px, py] = (r * tint[0] // 255, g * tint[1] // 255, b * tint[2] // 255, a)
+        return image
+
+    def add(self, key, image):
         index = len(self.textures)
         self.textures[key] = index
         self.images[index] = image
+        self.by_digest.setdefault((image.size, hashlib.sha256(image.tobytes()).hexdigest()), index)
         alphas = {a for _, _, _, a in image.getdata()}
         if any(0 < a < 255 for a in alphas):
             self.translucent.add(index)
         return index
 
-    def shape(self, model_ref, owner, x=0, y=0):
+    def texture(self, name, tint):
+        key = (name, tint)
+        if key in self.textures:
+            return self.textures[key]
+        image = self.image(name, tint)
+        return -1 if image is None else self.add(key, image)
+
+    def composite(self, image):
+        """Index of a made texture (composite or crop); one identical to a texture already in the pack reuses it."""
+        digest = (image.size, hashlib.sha256(image.tobytes()).hexdigest())
+        if digest in self.by_digest:
+            return self.by_digest[digest]
+        return self.add(("made",) + digest, image)
+
+    def crop(self, index, rect):
+        """
+        A texture cut down to the part a face of the box shows (its default UV, in pixels). Bedrock's uv_anim only
+        works with materials that define USE_UV_ANIM, which the entity materials don't, so every face is drawn with
+        a whole texture and the cut is baked in here.
+        """
+        if rect == (0, 0, 16, 16):
+            return index
+        image = self.images[index]
+        px = image.width / 16
+        lo = [min(max(math.floor(round(v * px, 3)), 0), image.width - 1) for v in rect[:2]]
+        hi = [min(max(math.ceil(round(v * px, 3)), 1), image.width) for v in rect[2:]]
+        hi = [max(h, l + 1) for l, h in zip(lo, hi)]
+        if lo == [0, 0] and hi == [image.width, image.height]:
+            return index
+        return self.composite(image.crop((lo[0], lo[1], hi[0], hi[1])))
+
+    def bake_crops(self):
+        """Replaces each shape's face textures with the part of them its box shows, as Java's default UVs pick it."""
+        # Shapes that differed only in uncropped textures can bake to the same key; keep each index so rules stay valid
+        baked = [None] * len(self.shapes)
+        for key, index in self.shapes.items():
+            box = {"from": list(key[0:3]), "to": list(key[3:6])}
+            faces = []
+            for face, texture in zip(FACES, key[6:12]):
+                if texture >= 0:
+                    rect = tuple(min(max(v, 0), 16) for v in default_uv(box, face))
+                    texture = self.crop(texture, rect)
+                faces.append(texture)
+            flags = 1 if any(t in self.translucent for t in faces if t >= 0) else 0
+            baked[index] = key[:6] + tuple(faces) + (flags,)
+        self.baked = baked
+
+    def layers(self, model_ref, owner, rot, world_face, plane, uvlock=False):
+        """
+        The textured faces of a model, turned by `rot`, that face `world_face` and lie on `plane`: (texture, tint, uv,
+        rotation, where the face sits in its texture). Like the main box, a turned face keeps its texture unturned at
+        the default UV of its new position; with uvlock its texture is also read from there.
+        """
+        textures, elements = self.assets.model(model_ref)
+        found = []
+        for element in elements or []:
+            if not unrotated(element):
+                continue
+            box = turned(element, rot)
+            for name, face in element.get("faces", {}).items():
+                if DIRECTION[apply(rot, NORMALS[name])] != world_face or abs(face_plane(box, world_face) - plane) > COPLANAR:
+                    continue
+                texture = resolve_texture(textures, face.get("texture", ""))
+                if texture is None:
+                    continue
+                tint = TINTS.get(owner, FOLIAGE) if "tintindex" in face else None
+                dest = default_uv(box, world_face)
+                if dest[2] - dest[0] <= 0 or dest[3] - dest[1] <= 0:
+                    continue
+                uv = dest if uvlock else face.get("uv", default_uv(element, name))
+                found.append((texture, tint, uv, 0 if uvlock else face.get("rotation", 0), dest))
+        return found
+
+    def paint(self, layers):
+        """Draws face layers into one 16x16-pixel face texture, each where it sits in its texture, in order."""
+        images = [(self.image(texture, tint), uv, rotation, dest) for texture, tint, uv, rotation, dest in layers]
+        images = [layer for layer in images if layer[0] is not None]
+        if not images:
+            return None
+        res = max(image.width for image, *_ in images) // 16 or 1
+        canvas = Image.new("RGBA", (16 * res, 16 * res))
+        for image, (u1, v1, u2, v2), rotation, dest in images:
+            px = image.width / 16
+            crop = image.crop((round(min(u1, u2) * px), round(min(v1, v2) * px),
+                               round(max(u1, u2) * px), round(max(v1, v2) * px)))
+            if crop.width == 0 or crop.height == 0:
+                continue
+            if u1 > u2:
+                crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if v1 > v2:
+                crop = crop.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            if rotation:  # Java turns the face's texture clockwise
+                crop = crop.rotate(-rotation, expand=True)
+            box = [min(max(round(v * res), 0), 16 * res) for v in dest]
+            if box[2] <= box[0] or box[3] <= box[1]:
+                continue
+            crop = crop.resize((box[2] - box[0], box[3] - box[1]), Image.Resampling.NEAREST)
+            canvas.alpha_composite(crop, (box[0], box[1]))
+        return canvas
+
+    def drawn_on(self, model_ref, owner, rot, other_ref, other_rot, face, uvlock=False):
+        """
+        The faces of another part that draw on one face of this model's main box: all of those lying on its plane when
+        the box has no face there, else only those lying inside it (decals). Parts that reach past the box (the arms
+        of walls and chorus plants) would change little and cost a texture per state.
+        """
+        textures, elements = self.assets.model(model_ref)
+        if not elements:
+            return []
+        element = main_element(elements)
+        box = turned(element, rot)
+        layers = self.layers(other_ref, owner, other_rot, face, face_plane(box, face), uvlock)
+        empty = not any(DIRECTION[apply(rot, NORMALS[name])] == face and resolve_texture(textures, f.get("texture", ""))
+                        for name, f in element.get("faces", {}).items())
+        if empty:
+            return layers
+        u1, v1, u2, v2 = default_uv(box, face)
+        return [layer for layer in layers if layer[4][0] >= u1 - COPLANAR and layer[4][1] >= v1 - COPLANAR
+                and layer[4][2] <= u2 + COPLANAR and layer[4][3] <= v2 + COPLANAR]
+
+    def overlays(self, model_ref, x, y, other, owner):
+        """Whether another part, as (model, x, y, uvlock), draws on a face of this part's main box."""
+        rot, other_rot = rotation_matrix(x, y), rotation_matrix(other[1], other[2])
+        return any(self.drawn_on(model_ref, owner, rot, other[0], other_rot, face) for face in FACES)
+
+    def shape(self, model_ref, owner, x=0, y=0, overlays=(), fill=(), uvlock=False):
+        """
+        The box and face textures of a model's main element, turned by x and y. `overlays` are other parts drawn with
+        it, as (model, x, y, uvlock): the faces they draw on are composited. `fill` are parts whose texture a face the
+        box leaves empty takes.
+        """
         textures, elements = self.assets.model(model_ref)
         if not elements:
             return None
         element = main_element(elements)
         rot = rotation_matrix(x, y)
-        corners = [apply(rot, (cx - 8, cy - 8, cz - 8)) for cx in (element["from"][0], element["to"][0])
-                   for cy in (element["from"][1], element["to"][1]) for cz in (element["from"][2], element["to"][2])]
-        lo = [min(c[i] for c in corners) + 8 for i in range(3)]
-        hi = [max(c[i] for c in corners) + 8 for i in range(3)]
+        box = turned(element, rot)
+        lo, hi = box["from"], box["to"]
         faces = {f: -1 for f in FACES}
         flags = 0
         for name, face in element.get("faces", {}).items():
@@ -161,10 +331,99 @@ class Generator:
             faces[DIRECTION[apply(rot, NORMALS[name])]] = index
             if index in self.translucent:
                 flags |= 1
+        for face in FACES:
+            plane = face_plane(box, face)
+            if overlays:
+                extra = [layer for ref, ox, oy, lock in overlays
+                         for layer in self.drawn_on(model_ref, owner, rot, ref, rotation_matrix(ox, oy), face, lock)]
+                if extra:
+                    own = [layer for layer in self.layers(model_ref, owner, rot, face, plane, uvlock)
+                           if layer[4] == default_uv(box, face)]
+                    image = self.paint(own[:1] + extra)
+                    if image is not None:
+                        faces[face] = self.composite(image)
+                        if faces[face] in self.translucent:
+                            flags |= 1
+            elif fill and faces[face] < 0:
+                for ref, ox, oy, lock in fill:
+                    layers = self.drawn_on(model_ref, owner, rot, ref, rotation_matrix(ox, oy), face, lock)
+                    if layers and (index := self.texture(layers[0][0], layers[0][1])) >= 0:
+                        faces[face] = index
+                        if index in self.translucent:
+                            flags |= 1
+                        break
         if all(i < 0 for i in faces.values()):
             return None
         key = tuple(round(v, 4) for v in lo + hi) + tuple(faces[f] for f in FACES) + (flags,)
         return self.shapes.setdefault(key, len(self.shapes))
+
+
+def alternatives(when):
+    """Multipart 'when' as a list of alternatives, each {property: allowed values}; all of one must hold."""
+    if not when:
+        return [{}]
+    if "OR" in when or "or" in when:
+        return [alt for w in when.get("OR", when.get("or")) for alt in alternatives(w)]
+    if "AND" in when or "and" in when:
+        merged = {}
+        for w in when.get("AND", when.get("and")):
+            merged.update(w)
+        return alternatives(merged)
+    return [{k: str(v).split("|") for k, v in when.items()}]
+
+
+def implies(alts, others):
+    """Whether every state matching `alts` also matches `others`."""
+    return all(any(all(k in alt and set(alt[k]) <= set(vs) for k, vs in other.items()) for other in others)
+               for alt in alts)
+
+
+def matches(alts, state):
+    return any(all(state.get(k) in values for k, values in alt.items()) for alt in alts)
+
+
+def part(apply_):
+    return apply_["model"], apply_.get("x", 0), apply_.get("y", 0), apply_.get("uvlock", False)
+
+
+def multipart(gen, block, owner, parts):
+    """Rule lines of a multipart block: per part its main box, preceded by per-state composites where needed."""
+    parts = [(p["apply"][0] if isinstance(p["apply"], list) else p["apply"], p.get("when")) for p in parts]
+    lines = []
+    for i, (apply_, when) in enumerate(parts):
+        x, y = apply_.get("x", 0), apply_.get("y", 0)
+        # The extension draws the first part that matches, so a part whose states all match an earlier one is never drawn
+        reachable = not any(implies(alternatives(when), alternatives(earlier)) for _, earlier in parts[:i])
+        others = [(other, other_when) for j, (other, other_when) in enumerate(parts)
+                  if j != i and gen.overlays(apply_["model"], x, y, part(other), owner)] if reachable else []
+        fill = ()
+        if others:
+            values = {}
+            for alt in alternatives(when) + [alt for _, w in others for alt in alternatives(w)]:
+                for k, vs in alt.items():
+                    values.setdefault(k, set()).update(vs)
+            keys = sorted(values)
+            count = 1
+            for k in keys:
+                count *= len(values[k])
+            if count <= MAX_COMPOSITE_STATES:
+                own = alternatives(when)
+                for combo in itertools.product(*(sorted(values[k]) for k in keys)):
+                    state = dict(zip(keys, combo))
+                    if not matches(own, state):
+                        continue
+                    active = [part(other) for other, w in others if matches(alternatives(w), state)]
+                    if not active:
+                        continue
+                    shape = gen.shape(apply_["model"], owner, x, y, overlays=active, uvlock=apply_.get("uvlock", False))
+                    if shape is not None:
+                        lines.append(f"part\t{block}\t{','.join(f'{k}={v}' for k, v in state.items())}\t{shape}")
+            else:
+                fill = [part(other) for other, _ in others]
+        shape = gen.shape(apply_["model"], owner, x, y, fill=fill)
+        if shape is not None:
+            lines.append(f"part\t{block}\t{condition(when)}\t{shape}")
+    return lines
 
 
 def condition(when):
@@ -207,12 +466,10 @@ def main():
                 if shape is not None:
                     lines.append(f"variant\t{block}\t{key}\t{shape}")
                     found = True
-        for part in data.get("multipart", []):
-            apply_ = part["apply"][0] if isinstance(part["apply"], list) else part["apply"]
-            shape = gen.shape(apply_["model"], owner, apply_.get("x", 0), apply_.get("y", 0))
-            if shape is not None:
-                lines.append(f"part\t{block}\t{condition(part.get('when'))}\t{shape}")
-                found = True
+        part_lines = multipart(gen, block, owner, data.get("multipart", []))
+        if part_lines:
+            lines += part_lines
+            found = True
         if not found:
             missing.append(block)
 
@@ -231,7 +488,8 @@ def main():
             lines.append(f"item\t{item}\t{shape}")
             items += 1
 
-    shape_lines = [f"shape\t{index}\t" + "\t".join(str(v) for v in key) for key, index in sorted(gen.shapes.items(), key=lambda kv: kv[1])]
+    gen.bake_crops()
+    shape_lines = [f"shape\t{index}\t" + "\t".join(str(v) for v in key) for index, key in enumerate(gen.baked)]
     out = root / "src/main/resources/block_render.tsv"
     out.write_text("# Generated by tools/block_renderer/generate.py - do not edit\n"
                    "# shape: index, box from xyz, box to xyz (pixels), face textures n s e w u d (-1 = none), flags (1 = translucent)\n"
@@ -270,30 +528,16 @@ def write_pack(pack, gen):
         {"format_version": "1.12.0", "minecraft:geometry": geometries}, indent="\t"))
 
     p = lambda name: f"q.property('geyser:{name}')"
-    # Box in pixels; centred models (item displays) are shifted by -8 on every axis, Java's UVs aren't
-    off = f"(math.mod(math.floor({p('b_flags')} / 2), 2) * 8)"
-    x1, y1, z1, x2, y2, z2 = (f"({p(n)} + {off})" for n in ("bx1", "by1", "bz1", "bx2", "by2", "bz2"))
-    # Java's default UV for each face of a box: [u1, v1, u2, v2]
-    uvs = {
-        "north": (f"16 - {x2}", f"16 - {y2}", f"16 - {x1}", f"16 - {y1}"),
-        "south": (x1, f"16 - {y2}", x2, f"16 - {y1}"),
-        "east": (f"16 - {z2}", f"16 - {y2}", f"16 - {z1}", f"16 - {y1}"),
-        "west": (z1, f"16 - {y2}", z2, f"16 - {y1}"),
-        "up": (x1, z1, x2, z2),
-        "down": (x1, f"16 - {z2}", x2, f"16 - {z1}"),
-    }
     texture_array = [f"Texture.t{i}" for i in range(count)]
     controllers = {}
+    # Each face's texture is already cut to what its box shows (see Generator.crop), so it covers the whole face
     for face in FACES:
-        u1, v1, u2, v2 = uvs[face]
         controllers[f"controller.render.geyser_block_{face}"] = {
             "arrays": {"textures": {"Array.textures": texture_array},
                        "materials": {"Array.materials": ["Material.cutout", "Material.blend"]}},
             "geometry": f"Geometry.block_{face}",
             "materials": [{"*": f"Array.materials[math.mod({p('b_flags')}, 2)]"}],
             "textures": [f"Array.textures[{p('bf_' + SHORT[face])}]"],
-            "uv_anim": {"offset": [f"({u1}) / 16", f"({v1}) / 16"],
-                        "scale": [f"(({u2}) - ({u1})) / 16", f"(({v2}) - ({v1})) / 16"]},
         }
     (pack / "render_controllers/geyser_block.render_controllers.json").write_text(json.dumps(
         {"format_version": "1.8.0", "render_controllers": controllers}, indent="\t"))
