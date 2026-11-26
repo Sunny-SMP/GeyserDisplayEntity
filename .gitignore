@@ -127,4 +127,4 @@ runs/
 **/.kotlin
 
 # Block renderer textures, generated from the vanilla client by tools/block_renderer/generate.py
-/pack/textures/geyser_display/
+/pack/textures/gd/

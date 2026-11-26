@@ -33,6 +33,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
                 module["version"] = version
             data = json.dumps(manifest, indent=4).encode()
         info = zipfile.ZipInfo(path.relative_to(pack).as_posix(), date_time=(2024, 1, 1, 0, 0, 0))
-        info.compress_type = zipfile.ZIP_DEFLATED
+        # PNGs are compressed already: deflating them again only adds a few bytes
+        info.compress_type = zipfile.ZIP_STORED if path.suffix == ".png" else zipfile.ZIP_DEFLATED
         z.writestr(info, data)
 print(f"{out} ({out.stat().st_size // 1024} KiB, version {'.'.join(map(str, version))})")

@@ -6,7 +6,8 @@ vanilla block textures and cut down to the block's box. This script produces:
 
   * src/main/resources/block_render.tsv - per block, its blockstate rules leading to a shape (box + face textures),
     and per block item the shape of its item model. The extension reads it at startup.
-  * pack/textures/geyser_display/blocks/*.png - the block textures (first animation frame, biome tint baked in).
+  * pack/textures/gd/*.png - the block and sprite textures (first animation frame, biome tint baked in), named by
+    their index in base 36.
   * pack/entity, pack/models/entity, pack/render_controllers, pack/animations - the files that list those textures.
 
 Only one box per model is used: the biggest element. Blocks made of several boxes (stairs, connected fences, ...)
@@ -16,7 +17,7 @@ many states for that, a face the main box leaves empty takes the texture of the 
 
 Usage: uv run --with pillow python tools/block_renderer/generate.py <client.jar> [repo root]
 """
-import hashlib, io, itertools, json, math, sys, zipfile
+import hashlib, io, itertools, json, math, shutil, sys, zipfile
 from pathlib import Path
 
 from PIL import Image
@@ -575,13 +576,48 @@ def main():
           f"block items: {items}, sprites: {sprites}, shapes: {len(gen.shapes)}, textures: {len(gen.textures)} ({len(gen.translucent)} translucent)")
 
 
+def base36(n):
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    text = ""
+    while True:
+        n, d = divmod(n, 36)
+        text = digits[d] + text
+        if n == 0:
+            return text
+
+
+def png(image):
+    """
+    The smallest lossless PNG of an image: as is, or with a palette (alpha in tRNS) when it has 256 colours or fewer,
+    which most block and item textures do. Pillow writes no chunks beyond what the image needs.
+    """
+    options = []
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    options.append(out.getvalue())
+    colours = image.getcolors(256)
+    if colours:
+        palette = [c for _, c in colours]
+        index = {c: i for i, c in enumerate(palette)}
+        indexed = Image.new("P", image.size)
+        indexed.putdata([index[px] for px in image.getdata()])
+        indexed.putpalette([v for c in palette for v in c[:3]])
+        out = io.BytesIO()
+        alpha = bytes(c[3] for c in palette)
+        indexed.save(out, "PNG", optimize=True, **({"transparency": alpha} if any(a < 255 for a in alpha) else {}))
+        options.append(out.getvalue())
+    return min(options, key=len)
+
+
 def write_pack(pack, gen):
-    textures_dir = pack / "textures/geyser_display/blocks"
+    # Short paths: every zip entry carries its name twice, which adds up over thousands of small textures
+    shutil.rmtree(pack / "textures/geyser_display", ignore_errors=True)
+    textures_dir = pack / "textures/gd"
     textures_dir.mkdir(parents=True, exist_ok=True)
     for old in textures_dir.glob("*.png"):
         old.unlink()
     for index, image in gen.images.items():
-        image.save(textures_dir / f"{index}.png", optimize=True)
+        (textures_dir / f"{base36(index)}.png").write_bytes(png(image))
     count = len(gen.textures)
 
     # One geometry per face: the shared bone chain and a unit cube centred on its last bone with only that face
@@ -630,7 +666,7 @@ def write_pack(pack, gen):
         }}},
     }, indent="\t"))
 
-    block_textures = {f"t{i}": f"textures/geyser_display/blocks/{i}" for i in range(count)}
+    block_textures = {f"t{i}": f"textures/gd/{base36(i)}" for i in range(count)}
     block_geometry = {f"block_{face}": f"geometry.geyser_block_{face}" for face in FACES}
     block_materials = {"cutout": "entity_alphatest", "blend": "entity_alphablend"}
     face_controllers = lambda extra: [{f"controller.render.geyser_block_{face}": f"{extra}{p('bf_' + SHORT[face])} >= 0"} for face in FACES]

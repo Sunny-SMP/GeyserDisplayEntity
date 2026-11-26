@@ -53,7 +53,7 @@ Run after a Minecraft update, then rebuild the pack:
 uv run --with pillow python tools/block_renderer/generate.py <client.jar>
 python3 tools/build_pack.py
 ```
-The textures are written to `pack/textures/geyser_display/` and aren't committed.
+The textures are written to `pack/textures/gd/` and aren't committed.
 
 ### Furniture in item frames
 Furniture is often placed as a custom item in an item frame, usually an invisible one, or a visible one the model covers. Java draws the item's 3D model with its `fixed` display transform (that's what makes a coffin lie open on the floor). Geyser turns every item frame into a Bedrock frame block, which always shows the frame and can only draw a flat icon.
