@@ -48,10 +48,12 @@ A display riding another display (builders use this to group parts) is drawn by 
 Custom and mapped items keep upstream's item rig. Block displays are never hidden by `hide-unmapped-vanilla-displays`, and with `show-plain-vanilla-blocks` (on by default) neither are item displays of vanilla block items without a custom `item_model` or `custom_model_data`. `show-plain-vanilla-items` (also on by default) does the same for vanilla items that aren't blocks. Flat ones are drawn by the block cube as their sprite; the rest (tinted or layered items, special models) by the item rig, which gets Java's whole rotation in its `geyser:r_*` bones. Unmapped custom furniture is still hidden.
 
 #### Regenerating the block data
+The tools are Python, run with [uv](https://docs.astral.sh/uv/). `uv sync` installs the Python version in `.python-version` if you don't have it, and the exact dependencies in `uv.lock`. To add or upgrade one, run `uv add <package>` or `uv lock --upgrade`.
+
 Run after a Minecraft update, then rebuild the pack:
 ```
-uv run --with pillow python tools/block_renderer/generate.py <client.jar>
-python3 tools/build_pack.py
+uv run tools/block_renderer/generate.py <client.jar>
+uv run tools/build_pack.py
 ```
 The textures are written to `pack/textures/gd/` and aren't committed.
 
@@ -105,7 +107,7 @@ This works on Geyser from before and after #6832 (checked on both by starting Ge
 - `geyser:item_display` switches from its item rig to the block cube when `geyser:b_mode` is 1.
 - `geometry.display` has a `body` bone at the end of the rig, so chest-slot attachables (custom items on item displays) get the display's translation, rotation and scale instead of hanging off the entity's root.
 - The pack is bundled in the jar. With `resource-pack.register: true` the extension registers it with Geyser at startup; otherwise put `packs/GeyserDisplayEntityPack.mcpack` in Geyser's packs folder.
-- `tools/build_pack.py` sets the manifest version from a hash of the pack's contents, so Bedrock clients download it again when it changes.
+- `tools/build_pack.py` sets the manifest version to when the pack's inputs (`pack/`, `tools/block_renderer/`, itself) last changed, as `YYYY.MMDD.HHMM` in UTC: the newest commit touching them, or the newest uncommitted change. Bedrock ignores a pack whose version isn't higher than one it already has with the same UUID, so the version only ever increases. Each part stays at or below 65535, which Bedrock requires.
 
 ### Build
 - Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork, `2.12.1-SNAPSHOT`) from the SunnyInfra repository instead of `org.geysermc.geyser`.
