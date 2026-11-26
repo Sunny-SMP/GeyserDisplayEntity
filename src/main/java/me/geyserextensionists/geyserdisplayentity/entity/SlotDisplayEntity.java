@@ -2,7 +2,9 @@
 package me.geyserextensionists.geyserdisplayentity.entity;
 
 import me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity;
+import me.geyserextensionists.geyserdisplayentity.util.Components;
 import me.geyserextensionists.geyserdisplayentity.util.FileConfiguration;
+import net.kyori.adventure.text.Component;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.matrix.Matrix3f;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -16,8 +18,12 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
+
+import java.util.Optional;
 
 import static me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity.MAX_VALUE;
 import static me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity.MIN_VALUE;
@@ -53,6 +59,17 @@ public class SlotDisplayEntity extends Entity {
 
     public void updateMainHand(GeyserSession session) {
 
+    }
+
+    // A custom name can hold a sprite (e.g. a furniture plugin's painting icon); drop it rather than show its fallback
+    @Override
+    public void setCustomName(EntityMetadata<Optional<Component>, ?> entityMetadata) {
+        Optional<Component> name = entityMetadata.getValue();
+        if (name.isPresent() && GeyserDisplayEntity.getExtension().getConfigManager().isLogDisplays()) {
+            GeyserDisplayEntity.getExtension().logger().info(getClass().getSimpleName() + " " + getEntityId() + " custom name: " + name.get());
+        }
+        super.setCustomName(new ObjectEntityMetadata<>(entityMetadata.getId(), MetadataTypes.OPTIONAL_COMPONENT,
+                name.map(Components::withoutObjects)));
     }
 
     @Override
