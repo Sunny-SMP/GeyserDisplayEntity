@@ -45,6 +45,10 @@ hide-unmapped-vanilla-displays: true
 # hides unmapped vanilla items: they're drawn as the block itself. Custom furniture without a mapping is still hidden.
 show-plain-vanilla-blocks: true
 
+# The same for vanilla items that aren't blocks (food, books, tools, ...): shown by the item rig unless they carry a
+# custom model.
+show-plain-vanilla-items: true
+
 settings:
   debug:
     per-player-load-mappings: false

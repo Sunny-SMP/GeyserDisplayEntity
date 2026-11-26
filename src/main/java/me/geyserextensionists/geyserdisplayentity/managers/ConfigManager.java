@@ -22,6 +22,7 @@ public class ConfigManager {
     private Set<String> hideCustomTypes = Set.of();
     private boolean hideUnmappedVanilla = true;
     private boolean showPlainVanillaBlocks = true;
+    private boolean showPlainVanillaItems = true;
     private boolean logDisplays = false;
 
     private boolean forceCube = false;
@@ -47,6 +48,7 @@ public class ConfigManager {
         this.hideCustomTypes = config.contains("hide-custom-types") ? new HashSet<>(config.getStringList("hide-custom-types")) : this.hideTypes;
         this.hideUnmappedVanilla = !config.contains("hide-unmapped-vanilla-displays") || config.getBoolean("hide-unmapped-vanilla-displays");
         this.showPlainVanillaBlocks = !config.contains("show-plain-vanilla-blocks") || config.getBoolean("show-plain-vanilla-blocks");
+        this.showPlainVanillaItems = !config.contains("show-plain-vanilla-items") || config.getBoolean("show-plain-vanilla-items");
         this.logDisplays = config.getBoolean("settings.debug.log-displays");
 
         this.forceCube = config.getBoolean("block-displays.force-cube");
@@ -134,6 +136,11 @@ public class ConfigManager {
     // Whether vanilla block items without a custom model stay visible when unmapped vanilla displays are hidden
     public boolean isShowPlainVanillaBlocks() {
         return showPlainVanillaBlocks;
+    }
+
+    // Whether vanilla non-block items without a custom model stay visible when unmapped vanilla displays are hidden
+    public boolean isShowPlainVanillaItems() {
+        return showPlainVanillaItems;
     }
 
     public boolean isLogDisplays() {

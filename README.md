@@ -45,7 +45,7 @@ The cube needs these entity properties on top of upstream's: the right rotation 
 A display riding another display (builders use this to group parts) is drawn by Java at its vehicle's position. Geyser seats riders above the vehicle's hitbox, which lifted them by about 1.3 blocks, so riders on displays get a seat offset that puts them where Java draws them, taking into account where each of the two is drawn on Bedrock. Bedrock drops rider links when either entity is removed, so a display re-links to its vehicle and passengers whenever it respawns.
 
 #### Hiding
-Custom and mapped items keep upstream's item rig. Block displays are never hidden by `hide-unmapped-vanilla-displays`, and with `show-plain-vanilla-blocks` (on by default) neither are item displays of vanilla block items without a custom `item_model` or `custom_model_data`. Unmapped custom furniture is still hidden.
+Custom and mapped items keep upstream's item rig. Block displays are never hidden by `hide-unmapped-vanilla-displays`, and with `show-plain-vanilla-blocks` (on by default) neither are item displays of vanilla block items without a custom `item_model` or `custom_model_data`. `show-plain-vanilla-items` (also on by default) does the same for vanilla items that aren't blocks, which the item rig draws. Unmapped custom furniture is still hidden.
 
 #### Regenerating the block data
 Run after a Minecraft update, then rebuild the pack:

@@ -626,11 +626,15 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         ConfigManager cfg = GeyserDisplayEntity.getExtension().getConfigManager();
         boolean hiddenByType = cfg.getHideTypes().contains(javaID);
         boolean forceHiddenCustomType = cfg.getHideCustomTypes().contains(javaID);
-        // A plain block item is drawn as the block itself, so only hide it when it carries a custom model
-        boolean plainBlock = itemBlock != null && (data == null
-                || (data.get(DataComponentTypes.ITEM_MODEL) == null && data.get(DataComponentTypes.CUSTOM_MODEL_DATA) == null));
+        // A plain vanilla item (no custom model) is drawn as itself: a block item as the block, any other item by the
+        // item rig. Only one carrying a custom model is unmapped furniture worth hiding
+        boolean plain = data == null
+                || (data.get(DataComponentTypes.ITEM_MODEL) == null && data.get(DataComponentTypes.CUSTOM_MODEL_DATA) == null);
+        boolean plainBlock = plain && itemBlock != null;
+        boolean plainItem = plain && itemBlock == null;
         boolean unmappedVanilla = hidesUnmappedVanilla(cfg) && !custom && !mappingApplied
-                && !(plainBlock && cfg.isShowPlainVanillaBlocks());
+                && !(plainBlock && cfg.isShowPlainVanillaBlocks())
+                && !(plainItem && cfg.isShowPlainVanillaItems());
 
         boolean hidden = (hiddenByType && !custom) || forceHiddenCustomType || unmappedVanilla;
 
