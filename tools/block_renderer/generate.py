@@ -627,7 +627,8 @@ def write_pack(pack, gen):
             "description": {"identifier": f"geometry.geyser_block_{face}", "texture_width": 16, "texture_height": 16,
                             "visible_bounds_width": 16, "visible_bounds_height": 16, "visible_bounds_offset": [0, 0, 0]},
             "bones": [
-                {"name": "block_left", "pivot": [0, 0, 0]},
+                {"name": "block_billboard", "pivot": [0, 0, 0]},
+                {"name": "block_left", "parent": "block_billboard", "pivot": [0, 0, 0]},
                 {"name": "block_scale", "parent": "block_left", "pivot": [0, 0, 0]},
                 {"name": "block_right", "parent": "block_scale", "pivot": [0, 0, 0]},
                 {"name": "block_shape", "parent": "block_right", "pivot": [0, 0, 0], "cubes": [
@@ -641,21 +642,33 @@ def write_pack(pack, gen):
     p = lambda name: f"q.property('geyser:{name}')"
     texture_array = [f"Texture.t{i}" for i in range(count)]
     controllers = {}
-    # Each face's texture is already cut to what its box shows (see Generator.crop), so it covers the whole face
+    # Each face's texture is already cut to what its box shows (see Generator.crop), so it covers the whole face.
+    # ignore_lighting only takes a constant, so a display with Java's brightness override (b_flags 4) draws with
+    # an unlit copy of each controller
     for face in FACES:
-        controllers[f"controller.render.geyser_block_{face}"] = {
-            "arrays": {"textures": {"Array.textures": texture_array},
-                       "materials": {"Array.materials": ["Material.cutout", "Material.blend"]}},
-            "geometry": f"Geometry.block_{face}",
-            "materials": [{"*": f"Array.materials[math.mod({p('b_flags')}, 2)]"}],
-            "textures": [f"Array.textures[{p('bf_' + SHORT[face])}]"],
-        }
+        for suffix, unlit in (("", False), ("_unlit", True)):
+            controllers[f"controller.render.geyser_block_{face}{suffix}"] = {
+                "arrays": {"textures": {"Array.textures": texture_array},
+                           "materials": {"Array.materials": ["Material.cutout", "Material.blend"]}},
+                "geometry": f"Geometry.block_{face}",
+                "materials": [{"*": f"Array.materials[math.mod({p('b_flags')}, 2)]"}],
+                "textures": [f"Array.textures[{p('bf_' + SHORT[face])}]"],
+                **({"ignore_lighting": True} if unlit else {}),
+            }
     (pack / "render_controllers/geyser_block.render_controllers.json").write_text(json.dumps(
         {"format_version": "1.8.0", "render_controllers": controllers}, indent="\t"))
 
     (pack / "animations/geyser_block.animation.json").write_text(json.dumps({
         "format_version": "1.8.0",
         "animations": {"animation.geyser_block": {"loop": True, "bones": {
+            # Java's billboard (b_flags bits 8 and 16): VERTICAL (1) takes the camera's yaw, HORIZONTAL (2) its
+            # pitch and CENTER (3) both, in place of the display's own. Java turns the display to
+            # rotationYXZ(180 - cameraYaw, -cameraPitch, 0), which on these bones is (-pitch, yaw - 180, 0)
+            "block_billboard": {"rotation": [
+                f"math.floor({p('b_flags')} / 16) == 1 ? -q.camera_rotation(0) : 0",
+                f"math.mod(math.floor({p('b_flags')} / 8), 2) == 1 ? q.camera_rotation(1) - 180 : 0",
+                0,
+            ]},
             "block_left": {"position": [p("t_x"), p("t_y"), p("t_z")], "rotation": [p("r_x"), p("r_y"), p("r_z")]},
             "block_scale": {"scale": [p("s_x"), p("s_y"), p("s_z")]},
             "block_right": {"rotation": [p("b_rrx"), p("b_rry"), p("b_rrz")]},
@@ -669,7 +682,10 @@ def write_pack(pack, gen):
     block_textures = {f"t{i}": f"textures/gd/{base36(i)}" for i in range(count)}
     block_geometry = {f"block_{face}": f"geometry.geyser_block_{face}" for face in FACES}
     block_materials = {"cutout": "entity_alphatest", "blend": "entity_alphablend"}
-    face_controllers = lambda extra: [{f"controller.render.geyser_block_{face}": f"{extra}{p('bf_' + SHORT[face])} >= 0"} for face in FACES]
+    unlit = f"math.mod(math.floor({p('b_flags')} / 4), 2)"
+    face_controllers = lambda extra: [
+        {f"controller.render.geyser_block_{face}{suffix}": f"{extra}{p('bf_' + SHORT[face])} >= 0 && {unlit} == {lit}"}
+        for face in FACES for suffix, lit in (("", 0), ("_unlit", 1))]
 
     block_entity = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
         "identifier": "geyser:block_display", "min_engine_version": "1.8.0",

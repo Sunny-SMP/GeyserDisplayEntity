@@ -4,6 +4,13 @@
 		"animation.geyser_block": {
 			"loop": true,
 			"bones": {
+				"block_billboard": {
+					"rotation": [
+						"math.floor(q.property('geyser:b_flags') / 16) == 1 ? -q.camera_rotation(0) : 0",
+						"math.mod(math.floor(q.property('geyser:b_flags') / 8), 2) == 1 ? q.camera_rotation(1) - 180 : 0",
+						0
+					]
+				},
 				"block_left": {
 					"position": [
 						"q.property('geyser:t_x')",

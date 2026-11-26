@@ -116,7 +116,7 @@ public class GeyserDisplayEntity implements Extension {
                     .addTranslator(MetadataTypes.QUATERNION, SlotDisplayEntity::setLeftRotation) // Left rotation
                     .addTranslator(MetadataTypes.QUATERNION, SlotDisplayEntity::setRightRotation) // Right rotation
                     .addTranslator(MetadataTypes.BYTE, SlotDisplayEntity::setBillboard) // Billboard render constraints
-                    .addTranslator(null) // Brightness override
+                    .addTranslator(MetadataTypes.INT, SlotDisplayEntity::setBrightness) // Brightness override
                     .addTranslator(null) // View range
                     .addTranslator(null) // Shadow radius
                     .addTranslator(null) // Shadow strength
@@ -235,7 +235,7 @@ public class GeyserDisplayEntity implements Extension {
         EntityUtils.registerFloat(event, existing, entityIdentifier, ItemDisplayEntity.RIGHT_ROTATION_Z, MIN_VALUE, MAX_VALUE, 0F);
         for (String box : ItemDisplayEntity.BOX) EntityUtils.registerFloat(event, existing, entityIdentifier, box, MIN_VALUE, MAX_VALUE, 0F);
         for (String face : ItemDisplayEntity.FACES) EntityUtils.registerInteger(event, existing, entityIdentifier, face, -1, MAX_VALUE, -1);
-        EntityUtils.registerInteger(event, existing, entityIdentifier, ItemDisplayEntity.FLAGS, 0, 3, 0);
+        EntityUtils.registerInteger(event, existing, entityIdentifier, ItemDisplayEntity.FLAGS, 0, 31, 0);
     }
 
     // Apply the reloaded settings to displays already in view

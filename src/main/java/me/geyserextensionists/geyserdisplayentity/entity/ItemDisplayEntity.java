@@ -283,7 +283,9 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         boolean fullSize = Math.abs(size.getX() - 1) < 1e-3f && Math.abs(size.getY() - 1) < 1e-3f && Math.abs(size.getZ() - 1) < 1e-3f;
         Quaternionf rotation = orientation().mul(javaLeftRotation).mul(javaRightRotation).mul(fallingRotation()).normalize();
         boolean plain = fullSize && Math.abs(rotation.getW()) > 0.99999f && fallingBlockDefinition() != null;
-        if (plain && !GeyserDisplayEntity.getExtension().getConfigManager().isForceCube()) return Kind.FALLING_BLOCK;
+        // Only the cube can turn to the viewer or ignore the world's light
+        boolean cubeOnly = billboard != BILLBOARD_FIXED || fullBright();
+        if (plain && !cubeOnly && !GeyserDisplayEntity.getExtension().getConfigManager().isForceCube()) return Kind.FALLING_BLOCK;
 
         if (cubeShape() != null) return Kind.BLOCK_CUBE;
         // Blocks without a model box (chests, signs, ...) can only be shown plain
@@ -436,6 +438,29 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     }
 
     /**
+     * The part of {@link #orientation()} the cube's bones take from the display. Billboarding swaps the camera's yaw
+     * and/or pitch in for the display's, which the pack's billboard bone applies; with HORIZONTAL the camera's pitch
+     * sits inside the display's yaw, so that yaw turns the entity itself instead, see {@link #bedrockRotation()}.
+     */
+    private Quaternionf cubeOrientation() {
+        return switch (billboard) {
+            case BILLBOARD_VERTICAL -> Quaternionf.fromAngleDegAxis(getPitch(), 1f, 0f, 0f);
+            case BILLBOARD_HORIZONTAL, BILLBOARD_CENTER -> Quaternionf.IDENTITY;
+            default -> orientation();
+        };
+    }
+
+    @Override
+    public void setBillboard(ByteEntityMetadata entityMetadata) {
+        byte old = billboard;
+        super.setBillboard(entityMetadata);
+        // HORIZONTAL moves the yaw onto the entity
+        if (old != billboard && valid && kind == Kind.BLOCK_CUBE) {
+            moveAbsoluteRaw(position, getYaw(), getPitch(), getHeadYaw(), isOnGround(), false);
+        }
+    }
+
+    /**
      * Centre of the drawn block in the display's transformed space, before the right rotation is applied.
      * Java's item renderer turns the item half a turn and applies the item model's display transform.
      */
@@ -507,13 +532,13 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         if (shape == null) return;
 
         Vector3f origin = javaLeftRotation.rotate(javaRightRotation.rotate(cubeOrigin()).mul(javaScale));
-        Vector3f position = orientation().rotate(javaTranslation.add(origin));
+        Vector3f position = cubeOrientation().rotate(javaTranslation.add(origin));
         // Bedrock animation positions are in pixels, with Z flipped against Java's world axes
         setFloat("geyser:t_x", position.getX() * 16);
         setFloat("geyser:t_y", position.getY() * 16);
         setFloat("geyser:t_z", -position.getZ() * 16);
 
-        Vector3f left = toBedrockEuler(orientation().mul(javaLeftRotation));
+        Vector3f left = toBedrockEuler(cubeOrientation().mul(javaLeftRotation));
         setFloat("geyser:r_x", left.getX());
         setFloat("geyser:r_y", left.getY());
         setFloat("geyser:r_z", left.getZ());
@@ -535,7 +560,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             setFloat(BOX[i + 3], shape.to()[i] - offset);
         }
         for (int i = 0; i < 6; i++) setInt(FACES[i], shape.faces()[i]);
-        setInt(FLAGS, (shape.translucent() ? 1 : 0) | (centredModel() ? 2 : 0));
+        setInt(FLAGS, (shape.translucent() ? 1 : 0) | (centredModel() ? 2 : 0) | (fullBright() ? 4 : 0) | (billboard & 3) << 3);
     }
 
     // Bedrock bones rotate Z * Y * X in model space, with the X and Y angles negated
@@ -1021,6 +1046,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     @Override
     public Vector3f bedrockRotation() {
         // The block rig folds the entity's rotation into its bones; falling blocks ignore rotation
+        if (kind == Kind.BLOCK_CUBE && billboard == BILLBOARD_HORIZONTAL) return Vector3f.from(0, getYaw(), getYaw());
         if (kind != null && kind != Kind.ITEM_RIG) return Vector3f.ZERO;
         // A plain item's rotation is in the rig's bones
         if (plainRig) return Vector3f.from(0, getYaw(), getYaw());

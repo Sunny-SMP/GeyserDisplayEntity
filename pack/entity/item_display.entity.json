@@ -5247,22 +5247,40 @@
                     "controller.render.display": "q.property('geyser:b_mode') == 0"
                 },
                 {
-                    "controller.render.geyser_block_north": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_n') >= 0"
+                    "controller.render.geyser_block_north": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_n') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
                 },
                 {
-                    "controller.render.geyser_block_south": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_s') >= 0"
+                    "controller.render.geyser_block_north_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_n') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
                 },
                 {
-                    "controller.render.geyser_block_east": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_e') >= 0"
+                    "controller.render.geyser_block_south": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_s') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
                 },
                 {
-                    "controller.render.geyser_block_west": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_w') >= 0"
+                    "controller.render.geyser_block_south_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_s') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
                 },
                 {
-                    "controller.render.geyser_block_up": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_u') >= 0"
+                    "controller.render.geyser_block_east": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_e') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
                 },
                 {
-                    "controller.render.geyser_block_down": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_d') >= 0"
+                    "controller.render.geyser_block_east_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_e') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
+                },
+                {
+                    "controller.render.geyser_block_west": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_w') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
+                },
+                {
+                    "controller.render.geyser_block_west_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_w') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
+                },
+                {
+                    "controller.render.geyser_block_up": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_u') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
+                },
+                {
+                    "controller.render.geyser_block_up_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_u') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
+                },
+                {
+                    "controller.render.geyser_block_down": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_d') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 0"
+                },
+                {
+                    "controller.render.geyser_block_down_unlit": "q.property('geyser:b_mode') == 1 && q.property('geyser:bf_d') >= 0 && math.mod(math.floor(q.property('geyser:b_flags') / 4), 2) == 1"
                 }
             ],
             "enable_attachables": true

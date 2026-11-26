@@ -17,6 +17,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import static me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity.MAX_VALUE;
 import static me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity.MIN_VALUE;
@@ -30,6 +31,8 @@ public class SlotDisplayEntity extends Entity {
 
     protected ItemData item = ItemData.AIR;
     protected byte billboard = BILLBOARD_FIXED;
+    // Java's packed brightness override (block light << 4 | sky light << 20), or -1 for the world's light
+    protected int brightness = -1;
     protected Vector3f translation = Vector3f.from(0, 0, 0);
     protected Vector3f scale = Vector3f.from(1, 1, 1);
     protected Vector3f rotation = Vector3f.from(0, 0, 0);
@@ -166,6 +169,21 @@ public class SlotDisplayEntity extends Entity {
 
     public void setBillboard(ByteEntityMetadata entityMetadata) {
         this.billboard = entityMetadata.getPrimitiveValue();
+    }
+
+    public void setBrightness(IntEntityMetadata entityMetadata) {
+        this.brightness = entityMetadata.getPrimitiveValue();
+    }
+
+    /**
+     * Whether Java's brightness override lights this display brightly enough to draw it unlit on Bedrock, which can
+     * only ignore the world's light or keep it.
+     */
+    protected boolean fullBright() {
+        if (brightness == -1) return false;
+        int block = (brightness >> 4) & 0xF;
+        int sky = (brightness >> 20) & 0xF;
+        return Math.max(block, sky) >= 8;
     }
 
     public void setLeftRotation(EntityMetadata<Quaternionf, ?> entityMetadata) {

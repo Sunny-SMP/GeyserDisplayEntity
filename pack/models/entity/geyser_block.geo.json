@@ -16,7 +16,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
@@ -93,7 +102,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
@@ -170,7 +188,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
@@ -247,7 +274,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
@@ -324,7 +360,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
@@ -401,7 +446,16 @@
 			},
 			"bones": [
 				{
+					"name": "block_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
 					"name": "block_left",
+					"parent": "block_billboard",
 					"pivot": [
 						0,
 						0,
