@@ -8,6 +8,7 @@ import me.geyserextensionists.geyserdisplayentity.util.DeltaUtils;
 import me.geyserextensionists.geyserdisplayentity.util.FileConfiguration;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.math.imaginary.Quaternionf;
+import org.cloudburstmc.math.matrix.Matrix3f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -92,6 +93,8 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     private boolean mappingApplied = false;
     private BlockDefinition itemBlock;
     private BlockShapes.Shape itemShape;
+    // A plain vanilla item drawn by the item rig, which takes Java's whole rotation in its bones
+    private boolean plainRig;
 
     protected Kind kind;
     private BedrockEntityDefinition rigDefinition;
@@ -375,6 +378,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         leftRotationMetadata = entityMetadata;
         javaLeftRotation = entityMetadata.getValue();
         if (kind == Kind.ITEM_RIG) super.setLeftRotation(entityMetadata);
+        if (kind == Kind.ITEM_RIG && plainRig) pushRotationProperties();
     }
 
     @Override
@@ -382,6 +386,45 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         rightRotationMetadata = entityMetadata;
         javaRightRotation = entityMetadata.getValue();
         if (kind == Kind.ITEM_RIG) super.setRightRotation(entityMetadata);
+        if (kind == Kind.ITEM_RIG && plainRig) pushRotationProperties();
+    }
+
+    /**
+     * A plain vanilla item gets Java's pitch, left and right rotation in the rig's rotation bones, which turn X, then Y,
+     * then Z (geyser_x is the parent). The entity itself keeps Java's yaw, see {@link #bedrockRotation()}. Mapped and
+     * custom items keep the mapping's rotation, with the entity turned towards the item's forward direction.
+     */
+    @Override
+    protected void pushRotationProperties() {
+        if (!plainRig || kind != Kind.ITEM_RIG || javaLeftRotation == null || javaRightRotation == null) {
+            super.pushRotationProperties();
+            return;
+        }
+        Quaternionf rotation = Quaternionf.fromAngleDegAxis(getPitch(), 1f, 0f, 0f).mul(javaLeftRotation).mul(javaRightRotation);
+        Vector3f euler = toEulerXYZ(rotation);
+        // Bedrock's model space is half a turn from Java's about Y, which flips the X and Z angles; the bones then
+        // negate X and Y. Same convention as the mapping rotations: (x, -y, -z)
+        propertyManager.addProperty(new FloatProperty(Identifier.of("geyser:r_x"), 180F, -180F, 0F), euler.getX());
+        propertyManager.addProperty(new FloatProperty(Identifier.of("geyser:r_y"), 180F, -180F, 0F), -euler.getY());
+        propertyManager.addProperty(new FloatProperty(Identifier.of("geyser:r_z"), 180F, -180F, 0F), -euler.getZ());
+    }
+
+    // Angles (degrees) with q = Rx(x) * Ry(y) * Rz(z)
+    private static Vector3f toEulerXYZ(Quaternionf q) {
+        Matrix3f m = Matrix3f.createRotation(q.normalize());
+        float r02 = MathUtils.clamp(m.get(0, 2), -1f, 1f);
+        float x, y, z;
+        if (Math.abs(r02) < 0.9999999F) {
+            x = (float) Math.atan2(-m.get(1, 2), m.get(2, 2));
+            y = (float) Math.asin(r02);
+            z = (float) Math.atan2(-m.get(0, 1), m.get(0, 0));
+        } else {
+            // Gimbal lock: Y is about +/-90 degrees, put all of the rest in X
+            x = (float) Math.atan2(m.get(2, 1), m.get(1, 1));
+            y = (float) Math.copySign(Math.PI / 2, r02);
+            z = 0;
+        }
+        return Vector3f.from(Math.toDegrees(x), Math.toDegrees(y), Math.toDegrees(z));
     }
 
     // Java's FIXED billboard orientation: rotationYXZ(-yaw, pitch, 0)
@@ -537,6 +580,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             this.item = ItemData.AIR;
             this.itemBlock = null;
             this.itemShape = null;
+            this.plainRig = false;
             setInvisible(true);
             removeHead();
             return;
@@ -553,6 +597,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             this.itemShape = null;
             this.mappingApplied = false;
             this.custom = false;
+            this.plainRig = false;
             updateMainHand(session);
             return;
         }
@@ -632,6 +677,12 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
                 || (data.get(DataComponentTypes.ITEM_MODEL) == null && data.get(DataComponentTypes.CUSTOM_MODEL_DATA) == null);
         boolean plainBlock = plain && itemBlock != null;
         boolean plainItem = plain && itemBlock == null;
+        boolean wasPlainRig = plainRig;
+        this.plainRig = plainItem && !custom && !mappingApplied;
+        if (plainRig != wasPlainRig && kind == Kind.ITEM_RIG) {
+            pushRotationProperties();
+            moveAbsoluteRaw(position, getYaw(), getPitch(), getHeadYaw(), isOnGround(), false);
+        }
         boolean unmappedVanilla = hidesUnmappedVanilla(cfg) && !custom && !mappingApplied
                 && !(plainBlock && cfg.isShowPlainVanillaBlocks())
                 && !(plainItem && cfg.isShowPlainVanillaItems());
@@ -921,6 +972,12 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             lastPitch = pitch;
             updateBedrockMetadata();
         }
+        // and the pitch part of a plain item's rig rotation
+        if (kind == Kind.ITEM_RIG && plainRig && valid && pitch != lastPitch) {
+            lastPitch = pitch;
+            pushRotationProperties();
+            updateBedrockEntityProperties();
+        }
     }
 
     @Override
@@ -953,6 +1010,8 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     public Vector3f bedrockRotation() {
         // The block rig folds the entity's rotation into its bones; falling blocks ignore rotation
         if (kind != null && kind != Kind.ITEM_RIG) return Vector3f.ZERO;
+        // A plain item's rotation is in the rig's bones
+        if (plainRig) return Vector3f.from(0, getYaw(), getYaw());
 
         Quaternionf combined = Quaternionf.from(lastLeft).mul(lastRight).normalize();
         Vector3f fwd = combined.rotate(0f, 0f, 1f);
