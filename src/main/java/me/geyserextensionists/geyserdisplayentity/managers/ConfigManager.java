@@ -30,6 +30,7 @@ public class ConfigManager {
     private boolean drawItemDisplays = true;
     private boolean drawBlockDisplays = true;
     private boolean drawItemFrames = true;
+    private boolean drawTextDisplays = true;
 
     private boolean registerPack = false;
 
@@ -56,6 +57,7 @@ public class ConfigManager {
         this.drawItemDisplays = !config.contains("draw.item-displays") || config.getBoolean("draw.item-displays");
         this.drawBlockDisplays = !config.contains("draw.block-displays") || config.getBoolean("draw.block-displays");
         this.drawItemFrames = !config.contains("draw.item-frames") || config.getBoolean("draw.item-frames");
+        this.drawTextDisplays = !config.contains("draw.text-displays") || config.getBoolean("draw.text-displays");
 
         this.registerPack = config.getBoolean("resource-pack.register");
 
@@ -162,6 +164,11 @@ public class ConfigManager {
 
     public boolean isDrawItemFrames() {
         return drawItemFrames;
+    }
+
+    // Whether text displays are drawn as glyphs by the resource pack, instead of Geyser's nametags
+    public boolean isDrawTextDisplays() {
+        return drawTextDisplays;
     }
 
     public boolean isRegisterPack() {

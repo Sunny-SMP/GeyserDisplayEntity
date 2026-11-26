@@ -1,0 +1,1467 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_0",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_0",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_1",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_1",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_2",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_2",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_3",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_3",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_4",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_4",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_5",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_5",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_6",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_6",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_glyph_7",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "glyph_7",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_0",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_0",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_1",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_1",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_2",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_2",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_3",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_3",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_4",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_4",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_5",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_5",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_6",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_6",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_shadow_7",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "shadow_7",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"description": {
+				"identifier": "geometry.geyser_text_bg",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 128,
+				"visible_bounds_height": 128,
+				"visible_bounds_offset": [
+					0,
+					0,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_left",
+					"parent": "text_billboard",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_scale",
+					"parent": "text_left",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "text_right",
+					"parent": "text_scale",
+					"pivot": [
+						0,
+						0,
+						0
+					]
+				},
+				{
+					"name": "bg",
+					"parent": "text_right",
+					"pivot": [
+						0,
+						0,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8,
+								-8,
+								0
+							],
+							"size": [
+								16,
+								16,
+								0
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										16,
+										16
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

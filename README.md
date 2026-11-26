@@ -69,6 +69,15 @@ Bedrock can only scale an entity evenly and turn it about the vertical axis, so 
 
 `display_transforms.json` is written by the Bedrock converter next to `custom_item_mappings.json`: the `fixed` transform of every custom item model, by `item_model` id. Copy it into the extension's folder (`extensions/geyserdisplayentity/display_transforms.json`); it's read on startup and on `/reload`. Without it, frames behave as in Geyser.
 
+### Text displays
+Geyser draws a text display as an armor stand's nametag. Bedrock can't scale or turn a nametag, so Java's scale, rotation and billboard are lost and big labels look tiny.
+
+`GlyphTextDisplayEntity` replaces Geyser's text display and draws the text as geometry instead: one quad per character, textured from the vanilla font. Each line is cut into Bedrock `geyser:text_display` entities of 8 characters (`TextGlyphEntity`), each with the display's full transform as on the block cube, its billboard, brightness, shadow and background, and each character's colour. `TextLayout` lays the text out as Java's `TextDisplayRenderer` does: word wrap at `line_width`, 10 px lines, centring and alignment, background bounds, bold.
+
+Not drawn: text opacity, see-through, italic, underline, strikethrough, obfuscated, custom fonts. Characters outside Latin, Greek, Cyrillic and common symbols show as `?`. A text display riding an entity falls back to Geyser's nametag.
+
+`tools/text_renderer/generate.py` writes `src/main/resources/text_glyphs.tsv` (each character's glyph ids and advance), `pack/textures/gt/` and the `geyser_text` pack files from a Java client jar: `uv run tools/text_renderer/generate.py <client.jar>`.
+
 ### Scale
 With `vanilla-scale` on, a display's Java scale is applied as the Bedrock entity's own scale. The item rig's scale properties stay at 1 then, as scaling both would apply it twice. The rig's translation is divided by the scale, since the entity's scale also scales the rig, and `y-offset` is multiplied by it, since Bedrock grows a scaled entity from its feet and Java grows the item from its centre.
 
@@ -80,6 +89,7 @@ These options are at the top of `config.yml`. All of them need a restart.
 | `draw.item-displays` | `true` | Draw item displays |
 | `draw.block-displays` | `true` | Draw block displays |
 | `draw.item-frames` | `true` | Draw furniture in item frames as 3D models (see above) |
+| `draw.text-displays` | `true` | Draw text displays as geometry (see above) instead of Geyser's nametag |
 | `resource-pack.register` | `false` | Register the resource pack bundled in the jar with Geyser |
 
 A missing `draw` option counts as `true`, so configs from before these options keep their behaviour. A `draw` option that's off leaves that entity type to Geyser. Item frames then stay Geyser's frame blocks. Geyser doesn't handle block or item displays itself: Geyser before GeyserMC/Geyser#6832 skips them, and later Geyser logs a translator error for each one (5 per player session, all of them in debug mode).

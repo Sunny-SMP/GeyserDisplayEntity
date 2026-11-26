@@ -2,13 +2,16 @@ package me.geyserextensionists.geyserdisplayentity;
 
 import me.geyserextensionists.geyserdisplayentity.entity.BlockDisplayEntity;
 import me.geyserextensionists.geyserdisplayentity.entity.FurnitureFrameEntity;
+import me.geyserextensionists.geyserdisplayentity.entity.GlyphTextDisplayEntity;
 import me.geyserextensionists.geyserdisplayentity.entity.ItemDisplayEntity;
 import me.geyserextensionists.geyserdisplayentity.entity.SlotDisplayEntity;
+import me.geyserextensionists.geyserdisplayentity.entity.TextGlyphEntity;
 import me.geyserextensionists.geyserdisplayentity.managers.ConfigManager;
 import me.geyserextensionists.geyserdisplayentity.util.BlockShapes;
 import me.geyserextensionists.geyserdisplayentity.util.DisplayTransforms;
 import me.geyserextensionists.geyserdisplayentity.util.EntityUtils;
 import me.geyserextensionists.geyserdisplayentity.util.FileConfiguration;
+import me.geyserextensionists.geyserdisplayentity.util.TextGlyphs;
 import org.geysermc.event.subscribe.Subscribe;
 import org.geysermc.geyser.api.command.Command;
 import org.geysermc.geyser.api.command.CommandSource;
@@ -27,6 +30,9 @@ import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.*;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.entity.EntityMetadataTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 
@@ -36,6 +42,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
+import java.util.List;
+import java.util.function.BiConsumer;
 
 public class GeyserDisplayEntity implements Extension {
 
@@ -45,6 +53,11 @@ public class GeyserDisplayEntity implements Extension {
 
     private static BedrockEntityDefinition ITEM_DISPLAY_BEDROCK;
     private static BedrockEntityDefinition BLOCK_DISPLAY_BEDROCK;
+    private static BedrockEntityDefinition TEXT_DISPLAY_BEDROCK;
+
+    private static final Identifier TEXT_DISPLAY_ID = Identifier.of("geyser:text_display");
+    // Java text display metadata (Display$TextDisplay): entity 0-7, display 8-22, text 23-27
+    private static final int TEXT_DISPLAY_METADATA = 28;
 
     private static VanillaEntityType<ItemDisplayEntity> ITEM_DISPLAY;
     private static VanillaEntityType<BlockDisplayEntity> BLOCK_DISPLAY;
@@ -63,6 +76,13 @@ public class GeyserDisplayEntity implements Extension {
             BlockShapes.load(getClass().getClassLoader());
         } catch (IOException err) {
             logger().error("Couldn't load the block renderer's shapes; block displays fall back to falling blocks", err);
+        }
+        if (configManager.isDrawTextDisplays()) {
+            try {
+                TextGlyphs.load(getClass().getClassLoader());
+            } catch (IOException err) {
+                logger().warning("Couldn't load the text renderer's glyphs; text displays stay Geyser's nametags: " + err.getMessage());
+            }
         }
         if (configManager.isDrawItemFrames()) loadDisplayTransforms();
     }
@@ -86,6 +106,7 @@ public class GeyserDisplayEntity implements Extension {
 
         ITEM_DISPLAY_BEDROCK = EntityUtils.findOrRegisterCustomDefinition(this, event, Identifier.of("geyser:item_display"));
         BLOCK_DISPLAY_BEDROCK = EntityUtils.findOrRegisterCustomDefinition(this, event, Identifier.of("geyser:block_display"));
+        TEXT_DISPLAY_BEDROCK = EntityUtils.findOrRegisterCustomDefinition(this, event, TEXT_DISPLAY_ID);
     }
 
     @Subscribe
@@ -95,6 +116,7 @@ public class GeyserDisplayEntity implements Extension {
             registerBlockRigProperties(event, Identifier.of("geyser:item_display"));
             registerDisplayProperties(event, Identifier.of("geyser:block_display"));
             registerBlockRigProperties(event, Identifier.of("geyser:block_display"));
+            registerTextProperties(event);
 
             EntityTypeBase<Entity> entityBase = EntityTypeDefinition.baseBuilder(Entity.class)
                     .addTranslator(MetadataTypes.BYTE, Entity::setFlags)
@@ -144,7 +166,9 @@ public class GeyserDisplayEntity implements Extension {
 
             if (configManager.isDrawBlockDisplays()) EntityUtils.replaceJavaDefinition(EntityType.BLOCK_DISPLAY, BLOCK_DISPLAY);
             if (configManager.isDrawItemDisplays()) EntityUtils.replaceJavaDefinition(EntityType.ITEM_DISPLAY, ITEM_DISPLAY);
-            logger().info("Drawing item displays: " + configManager.isDrawItemDisplays() + ", block displays: " + configManager.isDrawBlockDisplays() + ", item frames: " + configManager.isDrawItemFrames());
+            boolean drawText = configManager.isDrawTextDisplays() && TextGlyphs.loaded();
+            if (drawText) drawText = replaceTextDisplays();
+            logger().info("Drawing item displays: " + configManager.isDrawItemDisplays() + ", block displays: " + configManager.isDrawBlockDisplays() + ", item frames: " + configManager.isDrawItemFrames() + ", text displays: " + drawText);
 
             if (configManager.isDrawItemFrames()) {
                 // Item frames keep Geyser's behaviour, except invisible ones holding furniture, which draw its model
@@ -236,6 +260,61 @@ public class GeyserDisplayEntity implements Extension {
         for (String box : ItemDisplayEntity.BOX) EntityUtils.registerFloat(event, existing, entityIdentifier, box, MIN_VALUE, MAX_VALUE, 0F);
         for (String face : ItemDisplayEntity.FACES) EntityUtils.registerInteger(event, existing, entityIdentifier, face, -1, MAX_VALUE, -1);
         EntityUtils.registerInteger(event, existing, entityIdentifier, ItemDisplayEntity.FLAGS, 0, 31, 0);
+    }
+
+    // The text renderer's properties: the display's transform, then per entity one line's glyphs (see TextLayout).
+    // Exactly Bedrock's limit of 32
+    private void registerTextProperties(GeyserDefineEntityPropertiesEvent event) {
+        Collection<GeyserEntityProperty<?>> existing = event.properties(TEXT_DISPLAY_ID);
+        for (int i = 0; i < TextGlyphEntity.FLOATS.length; i++) {
+            boolean scale = i >= TextGlyphEntity.S_X && i < TextGlyphEntity.S_X + 3;
+            EntityUtils.registerFloat(event, existing, TEXT_DISPLAY_ID, TextGlyphEntity.FLOATS[i], MIN_VALUE, MAX_VALUE, scale ? 1F : 0F);
+        }
+        // Packed 24-bit values, registered as floats (exact below 2^24) to avoid Geyser's int range warning
+        for (String id : TextGlyphEntity.INTS) EntityUtils.registerFloat(event, existing, TEXT_DISPLAY_ID, id, 0F, 0xFFFFFF, 0F);
+    }
+
+    /**
+     * Swaps Geyser's text display for one that draws glyphs, keeping Geyser's translators and adding the transform and
+     * text style ones it skips.
+     */
+    private boolean replaceTextDisplays() {
+        VanillaEntityType<TextGlyphEntity> glyphType = VanillaEntityType.builder(TextGlyphEntity::new)
+                .type(EntityType.TEXT_DISPLAY)
+                .heightAndWidth(0f)
+                .bedrockDefinition(TEXT_DISPLAY_BEDROCK)
+                .build(false);
+
+        VanillaEntityType<GlyphTextDisplayEntity> textDisplay = VanillaEntityType.inherited(GlyphTextDisplayEntity::new, VanillaEntities.TEXT_DISPLAY)
+                .type(EntityType.TEXT_DISPLAY)
+                .bedrockDefinition(VanillaEntities.TEXT_DISPLAY.defaultBedrockDefinition())
+                // Geyser has already registered text displays; build(false) skips its registries and
+                // replaceJavaDefinition swaps this one in
+                .build(false);
+
+        List<EntityMetadataTranslator<? super GlyphTextDisplayEntity, ?, ?>> translators = textDisplay.translators();
+        if (translators.size() != TEXT_DISPLAY_METADATA) {
+            logger().warning("Geyser's text display has " + translators.size() + " metadata translators, expected " + TEXT_DISPLAY_METADATA + "; text displays stay Geyser's nametags");
+            return false;
+        }
+        translators.set(12, translator(MetadataTypes.VECTOR3, GlyphTextDisplayEntity::setScale));
+        translators.set(13, translator(MetadataTypes.QUATERNION, GlyphTextDisplayEntity::setLeftRotation));
+        translators.set(14, translator(MetadataTypes.QUATERNION, GlyphTextDisplayEntity::setRightRotation));
+        translators.set(15, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setBillboard));
+        translators.set(16, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setBrightness));
+        translators.set(24, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setLineWidth));
+        translators.set(25, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setBackgroundColor));
+        translators.set(26, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setTextOpacity));
+        translators.set(27, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setStyleFlags));
+
+        GlyphTextDisplayEntity.setGlyphDefinition(glyphType, TEXT_DISPLAY_BEDROCK);
+        EntityUtils.replaceJavaDefinition(EntityType.TEXT_DISPLAY, textDisplay);
+        logger().info("Loaded " + TextGlyphs.size() + " text display glyphs");
+        return true;
+    }
+
+    private static <E extends Entity, U, EM extends EntityMetadata<U, ? extends MetadataType<U>>> EntityMetadataTranslator<E, U, EM> translator(MetadataType<U> type, BiConsumer<E, EM> translate) {
+        return new EntityMetadataTranslator<>(type, translate);
     }
 
     // Apply the reloaded settings to displays already in view

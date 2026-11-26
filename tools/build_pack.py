@@ -20,7 +20,7 @@ files = sorted(p for p in pack.rglob("*") if p.is_file())
 
 # What the pack is made from. The generated textures are gitignored, so generate.py stands in for them; the built
 # .mcpack is output, not input
-INPUTS = ["--", "pack", "tools/block_renderer", "tools/build_pack.py", ":(exclude)*.md", ":(exclude)**/__pycache__"]
+INPUTS = ["--", "pack", "tools/block_renderer", "tools/text_renderer", "tools/build_pack.py", ":(exclude)*.md", ":(exclude)**/__pycache__"]
 
 
 def git(*args):

@@ -4,6 +4,9 @@ draw:
   block-displays: true
   # Furniture in item frames, drawn as 3D models (needs display_transforms.json, see the README)
   item-frames: true
+  # Text displays, drawn as glyphs at their real size, rotation and colour, instead of Geyser's nametags (which
+  # Bedrock can't scale). Text displays riding another entity keep the nametag.
+  text-displays: true
 
 resource-pack:
   # Register the resource pack bundled in the jar with Geyser. Leave it off if the pack is already in Geyser's packs
