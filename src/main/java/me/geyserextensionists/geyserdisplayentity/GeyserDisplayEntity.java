@@ -275,8 +275,8 @@ public class GeyserDisplayEntity implements Extension {
     }
 
     /**
-     * Swaps Geyser's text display for one that draws glyphs, keeping Geyser's translators and adding the transform and
-     * text style ones it skips.
+     * Swaps Geyser's text display for one that draws a display holding a sprite (a painting, ...) with glyphs, keeping
+     * Geyser's translators and adding the brightness one it skips. Geyser's primitive text draws every other display.
      */
     private boolean replaceTextDisplays() {
         VanillaEntityType<TextGlyphEntity> glyphType = VanillaEntityType.builder(TextGlyphEntity::new)
@@ -297,15 +297,8 @@ public class GeyserDisplayEntity implements Extension {
             logger().warning("Geyser's text display has " + translators.size() + " metadata translators, expected " + TEXT_DISPLAY_METADATA + "; text displays stay Geyser's nametags");
             return false;
         }
-        translators.set(12, translator(MetadataTypes.VECTOR3, GlyphTextDisplayEntity::setScale));
-        translators.set(13, translator(MetadataTypes.QUATERNION, GlyphTextDisplayEntity::setLeftRotation));
-        translators.set(14, translator(MetadataTypes.QUATERNION, GlyphTextDisplayEntity::setRightRotation));
-        translators.set(15, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setBillboard));
+        // Geyser translates the rest; its translators reach GlyphTextDisplayEntity's overrides
         translators.set(16, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setBrightness));
-        translators.set(24, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setLineWidth));
-        translators.set(25, translator(MetadataTypes.INT, GlyphTextDisplayEntity::setBackgroundColor));
-        translators.set(26, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setTextOpacity));
-        translators.set(27, translator(MetadataTypes.BYTE, GlyphTextDisplayEntity::setStyleFlags));
 
         GlyphTextDisplayEntity.setGlyphDefinition(glyphType, TEXT_DISPLAY_BEDROCK);
         EntityUtils.replaceJavaDefinition(EntityType.TEXT_DISPLAY, textDisplay);

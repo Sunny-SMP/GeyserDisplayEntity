@@ -1,6 +1,9 @@
 package me.geyserextensionists.geyserdisplayentity.util;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ObjectComponent;
+import net.kyori.adventure.text.object.SpriteObjectContents;
+import net.kyori.adventure.text.ObjectComponent;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -68,7 +71,17 @@ public final class TextLayout {
     public record Layout(List<Chunk> chunks, int bgColor) {
     }
 
-    private record StyledChar(int codepoint, int rgb, boolean bold) {
+    // A sprite is laid out as OBJECT_CHAR carrying its own glyph
+    private static final int OBJECT_CHAR = 0xFFFC;
+
+    private record StyledChar(int codepoint, int rgb, boolean bold, TextGlyphs.@Nullable Glyph sprite) {
+        StyledChar(int codepoint, int rgb, boolean bold) {
+            this(codepoint, rgb, bold, null);
+        }
+
+        TextGlyphs.@Nullable Glyph glyph() {
+            return sprite != null ? sprite : TextGlyphs.glyph(codepoint);
+        }
     }
 
     private TextLayout() {
@@ -133,7 +146,7 @@ public final class TextLayout {
                 int gx = Math.round(x);
                 x += advance(c);
                 if (Character.isWhitespace(c.codepoint()) || Character.isSpaceChar(c.codepoint())) continue;
-                TextGlyphs.Glyph glyph = TextGlyphs.glyph(c.codepoint());
+                TextGlyphs.Glyph glyph = c.glyph();
                 if (glyph == null || gx < 0 || gx > MAX_GLYPH_X) continue;
                 int id = c.bold() ? glyph.boldId() : glyph.id();
                 if (id <= 0 || id > 2047) continue;
@@ -159,7 +172,7 @@ public final class TextLayout {
     }
 
     private static float advance(StyledChar c) {
-        TextGlyphs.Glyph glyph = TextGlyphs.glyph(c.codepoint());
+        TextGlyphs.Glyph glyph = c.glyph();
         int advance = glyph == null ? 0 : glyph.advance();
         // GlyphInfo.getAdvance(bold): getBoldOffset() is 1
         return c.bold() ? advance + 1 : advance;
@@ -175,6 +188,14 @@ public final class TextLayout {
         String content;
         if (component instanceof TextComponent textComponent) {
             content = textComponent.content();
+        } else if (component instanceof ObjectComponent object) {
+            // A sprite the pack has is one glyph, as Java draws it. Anything else (a player head, a sprite of another
+            // atlas) is left out: plain text would spell out its "[sprite@atlas]" fallback
+            if (object.contents() instanceof SpriteObjectContents sprite) {
+                TextGlyphs.Glyph glyph = TextGlyphs.sprite(sprite.atlas().asString(), sprite.sprite().asString());
+                if (glyph != null) out.add(new StyledChar(OBJECT_CHAR, rgb, bold, glyph));
+            }
+            content = "";
         } else {
             content = PlainTextComponentSerializer.plainText().serialize(component.children(List.of()));
         }

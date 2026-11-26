@@ -1,18 +1,26 @@
 package me.geyserextensionists.geyserdisplayentity.entity;
 
+import me.geyserextensionists.geyserdisplayentity.util.Components;
 import me.geyserextensionists.geyserdisplayentity.util.TextGlyphs;
 import me.geyserextensionists.geyserdisplayentity.util.TextLayout;
+import me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ObjectComponent;
+import net.kyori.adventure.text.object.SpriteObjectContents;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugShape;
+import org.cloudburstmc.protocol.bedrock.packet.DebugDrawerPacket;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.DisplayBaseEntity;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.TextDisplayEntity;
-import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
@@ -20,10 +28,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A Java text display. Geyser draws one as an armor stand nametag, which Bedrock can't scale, turn or light; this
- * draws its glyphs with the resource pack's text renderer instead: one geyser:text_display entity per eight glyphs of
- * a line ({@link TextGlyphEntity}), carrying the display's full transform. Geyser's nametag stays as the fallback, for
- * displays riding another entity and when the glyph table didn't load.
+ * A Java text display. Geyser draws its text as Bedrock primitive text, which can't show a sprite object component (a
+ * painting drawn on an easel, ...). A display whose text holds a sprite the resource pack has is drawn with the pack's
+ * text renderer instead: one geyser:text_display entity per eight glyphs of a line ({@link TextGlyphEntity}), carrying
+ * the display's full transform, with Geyser's primitive text held back. A display riding another entity has its glyphs
+ * drawn where Java draws it, at its vehicle's passenger point. Every other display, and the text Geyser gets, has its
+ * sprites left out, since Geyser would spell out their "[sprite@atlas]" fallback.
  */
 public class GlyphTextDisplayEntity extends TextDisplayEntity {
 
@@ -43,13 +53,14 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
     private static @Nullable BedrockEntityDefinition glyphDefinition;
 
     private Vector3f scaleVector = Vector3f.ONE;
+    private @Nullable String lastLoggedPlacement;
     private Quaternionf leftRotation = Quaternionf.IDENTITY;
     private Quaternionf rightRotation = Quaternionf.IDENTITY;
     private byte billboard = BILLBOARD_FIXED;
     // Java's packed brightness override (block light << 4 | sky light << 20), or -1 for the world's light
     private int brightness = -1;
     private @Nullable Component text;
-    private String nametagText = "";
+    private boolean hasSprite;
     private int lineWidth = INITIAL_LINE_WIDTH;
     private int backgroundColor = INITIAL_BACKGROUND;
     private byte styleFlags = 0;
@@ -74,23 +85,78 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
     }
 
     private boolean wantsGlyphs() {
-        return glyphType != null && glyphDefinition != null && TextGlyphs.loaded() && vehicle == null;
+        return hasSprite && glyphType != null && glyphDefinition != null && TextGlyphs.loaded();
+    }
+
+    // Whether the text holds a sprite the pack's glyph table has
+    private static boolean hasDrawableSprite(Component component) {
+        if (component instanceof ObjectComponent object && object.contents() instanceof SpriteObjectContents sprite
+                && TextGlyphs.sprite(sprite.atlas().asString(), sprite.sprite().asString()) != null) {
+            return true;
+        }
+        for (Component child : component.children()) {
+            if (hasDrawableSprite(child)) return true;
+        }
+        return false;
     }
 
     /**
-     * Switches between glyphs and Geyser's nametag; the nametag is emptied while glyphs draw the text.
+     * Where Java draws the display: its own position, or riding, its vehicle's passenger point (Entity
+     * getPassengerRidingPosition). Displays are 0x0 in Java, so a display carries its riders at its own position; other
+     * entities carry them on top of their hitbox, the default passenger attachment.
+     */
+    private Vector3f anchor() {
+        if (vehicle == null) return position;
+        boolean display = vehicle instanceof DisplayBaseEntity || vehicle instanceof SlotDisplayEntity;
+        return vehicle.getPosition().add(0, display ? 0 : vehicle.getBoundingBoxHeight(), 0);
+    }
+
+    @Override
+    public void setVehicle(@Nullable Entity entity) {
+        super.setVehicle(entity);
+        if (entity != null && GeyserDisplayEntity.getExtension().getConfigManager().isLogDisplays()) {
+            GeyserDisplayEntity.getExtension().logger().info("Text display " + getEntityId() + " rides "
+                    + entity.getClass().getSimpleName() + " " + entity.getEntityId() + ", drawn at " + anchor());
+        }
+        placeGlyphs(true);
+    }
+
+    /**
+     * Switches between glyphs and Geyser's primitive text; the primitive text is taken away while glyphs draw the text.
      */
     private void applyMode() {
         boolean wanted = wantsGlyphs();
         if (wanted == glyphMode) return;
         glyphMode = wanted;
-        metadata.put(EntityDataTypes.NAME, wanted ? "" : nametagText);
+        if (valid) {
+            if (wanted) {
+                removePrimitiveText();
+            } else {
+                super.updatePrimitiveText();
+            }
+        }
         dirty = true;
+    }
+
+    private void removePrimitiveText() {
+        DebugDrawerPacket packet = new DebugDrawerPacket();
+        packet.getShapes().add(new DebugShape(geyserId));
+        session.sendUpstreamPacket(packet);
+    }
+
+    @Override
+    public void updatePrimitiveText() {
+        if (glyphMode) {
+            // Geyser's primitive text can't draw the sprite: the glyphs draw the whole text instead
+            clearDisplayDataDirty();
+            return;
+        }
+        super.updatePrimitiveText();
     }
 
     @Override
     public void spawnEntity() {
-        applyMode();
+        glyphMode = wantsGlyphs();
         super.spawnEntity();
         dirty = false;
         rebuild();
@@ -127,13 +193,20 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
     // Metadata
 
     @Override
-    public void setText(EntityMetadata<Component, ?> entityMetadata) {
-        super.setText(entityMetadata);
-        text = entityMetadata.getValue();
-        nametagText = text == null ? "" : MessageTranslator.convertMessage(text, session.locale());
-        if (glyphMode) metadata.put(EntityDataTypes.NAME, "");
+    public void setTextMetadata(EntityMetadata<Component, ?> entityMetadata) {
+        Component raw = entityMetadata.getValue();
+        if (raw != null && GeyserDisplayEntity.getExtension().getConfigManager().isLogDisplays()) {
+            GeyserDisplayEntity.getExtension().logger().info("Text display " + getEntityId() + " text: " + raw);
+        }
+        text = raw;
+        hasSprite = raw != null && hasDrawableSprite(raw);
+        // Geyser's primitive text would spell out a sprite's "[sprite@atlas]" fallback, so it gets the text without them
+        Component plain = raw == null ? Component.empty() : Components.withoutObjects(raw);
+        super.setTextMetadata(new ObjectEntityMetadata<>(entityMetadata.getId(), MetadataTypes.COMPONENT, plain));
         dirty = true;
     }
+
+    // Geyser keeps these for its primitive text; the glyphs keep their own copy
 
     @Override
     public void setTranslation(EntityMetadata<Vector3f, ?> translationMeta) {
@@ -141,46 +214,63 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
         dirty = true;
     }
 
+    @Override
     public void setScale(EntityMetadata<Vector3f, ?> entityMetadata) {
+        super.setScale(entityMetadata);
         scaleVector = entityMetadata.getValue() == null ? Vector3f.ONE : entityMetadata.getValue();
         dirty = true;
     }
 
+    @Override
     public void setLeftRotation(EntityMetadata<Quaternionf, ?> entityMetadata) {
+        super.setLeftRotation(entityMetadata);
         leftRotation = entityMetadata.getValue() == null ? Quaternionf.IDENTITY : entityMetadata.getValue();
         dirty = true;
     }
 
+    @Override
     public void setRightRotation(EntityMetadata<Quaternionf, ?> entityMetadata) {
+        super.setRightRotation(entityMetadata);
         rightRotation = entityMetadata.getValue() == null ? Quaternionf.IDENTITY : entityMetadata.getValue();
         dirty = true;
     }
 
+    @Override
     public void setBillboard(ByteEntityMetadata entityMetadata) {
+        super.setBillboard(entityMetadata);
         billboard = entityMetadata.getPrimitiveValue();
         dirty = true;
     }
 
+    // Geyser skips the brightness override
     public void setBrightness(IntEntityMetadata entityMetadata) {
         brightness = entityMetadata.getPrimitiveValue();
         dirty = true;
     }
 
+    @Override
     public void setLineWidth(IntEntityMetadata entityMetadata) {
+        super.setLineWidth(entityMetadata);
         lineWidth = entityMetadata.getPrimitiveValue();
         dirty = true;
     }
 
+    @Override
     public void setBackgroundColor(IntEntityMetadata entityMetadata) {
+        super.setBackgroundColor(entityMetadata);
         backgroundColor = entityMetadata.getPrimitiveValue();
         dirty = true;
     }
 
-    // Bedrock's glyphs are opaque: the text opacity isn't drawn
+    // Bedrock's glyphs are opaque: only Geyser's primitive text takes the text opacity
+    @Override
     public void setTextOpacity(ByteEntityMetadata entityMetadata) {
+        super.setTextOpacity(entityMetadata);
     }
 
+    @Override
     public void setStyleFlags(ByteEntityMetadata entityMetadata) {
+        super.setStyleFlags(entityMetadata);
         styleFlags = entityMetadata.getPrimitiveValue();
         dirty = true;
     }
@@ -198,6 +288,17 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
         }
 
         TextLayout.Layout layout = TextLayout.layout(text, session.locale(), lineWidth, backgroundColor, styleFlags);
+        // Only displays drawing a sprite: animated holograms would log every tick
+        if (GeyserDisplayEntity.getExtension().getConfigManager().isLogDisplays() && text instanceof ObjectComponent) {
+            String placement = "glyphs at " + anchor() + " yaw " + getYaw() + " pitch " + getPitch() + " billboard " + billboard
+                    + " translation " + getBaseTranslation() + " left " + leftRotation + " scale " + scaleVector + ", "
+                    + layout.chunks().size() + " chunks";
+            // Only when it changes: some displays rebuild every tick
+            if (!placement.equals(lastLoggedPlacement)) {
+                lastLoggedPlacement = placement;
+                GeyserDisplayEntity.getExtension().logger().info("Text display " + getEntityId() + " " + placement);
+            }
+        }
         float[] floats = transform();
         float facing = facing();
         lastYaw = getYaw();
@@ -211,9 +312,9 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
             if (i < glyphs.size()) {
                 TextGlyphEntity glyph = glyphs.get(i);
                 glyph.update(floats, ints);
-                if (turned) glyph.place(position, facing, false);
+                if (turned) glyph.place(anchor(), facing, false);
             } else {
-                TextGlyphEntity glyph = new TextGlyphEntity(session, glyphType, glyphDefinition, position, facing);
+                TextGlyphEntity glyph = new TextGlyphEntity(session, glyphType, glyphDefinition, anchor(), facing);
                 glyph.setAll(floats, ints);
                 glyph.spawnEntity();
                 glyphs.add(glyph);
@@ -239,7 +340,8 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
         lastPitch = getPitch();
         float facing = facing();
         lastFacing = facing;
-        for (TextGlyphEntity glyph : glyphs) glyph.place(position, facing, teleported);
+        Vector3f anchor = anchor();
+        for (TextGlyphEntity glyph : glyphs) glyph.place(anchor, facing, teleported);
     }
 
     private int[] ints(TextLayout.Chunk chunk, int bgColor) {
@@ -265,7 +367,7 @@ public class GlyphTextDisplayEntity extends TextDisplayEntity {
      */
     private float[] transform() {
         Quaternionf orientation = cubeOrientation();
-        Vector3f position = orientation.rotate(getTranslation());
+        Vector3f position = orientation.rotate(getBaseTranslation());
         Vector3f left = ItemDisplayEntity.toBedrockEuler(orientation.mul(leftRotation));
         Vector3f right = ItemDisplayEntity.toBedrockEuler(rightRotation);
         float[] floats = new float[TextGlyphEntity.FLOATS.length];
