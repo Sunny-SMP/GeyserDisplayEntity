@@ -489,7 +489,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     }
 
     // Bedrock bones rotate Z * Y * X in model space, with the X and Y angles negated
-    private Vector3f toBedrockEuler(Quaternionf javaRotation) {
+    public static Vector3f toBedrockEuler(Quaternionf javaRotation) {
         Quaternionf model = MODEL_SPACE.mul(javaRotation).mul(MODEL_SPACE.invert());
         Vector3f euler = toEulerZYX(model);
         return Vector3f.from(-euler.getX(), -euler.getY(), euler.getZ());

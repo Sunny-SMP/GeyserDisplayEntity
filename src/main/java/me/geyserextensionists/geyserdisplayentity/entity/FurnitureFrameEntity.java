@@ -1,6 +1,7 @@
 package me.geyserextensionists.geyserdisplayentity.entity;
 
 import me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity;
+import me.geyserextensionists.geyserdisplayentity.util.BlockShapes;
 import me.geyserextensionists.geyserdisplayentity.util.DisplayTransforms;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.math.imaginary.Quaternionf;
@@ -19,8 +20,13 @@ import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.GeyserEntityPropertyManager;
 import org.geysermc.geyser.entity.properties.type.FloatProperty;
+import org.geysermc.geyser.entity.properties.type.IntProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.level.block.type.BlockState;
+import org.geysermc.geyser.translator.level.block.entity.BlockEntityTranslator;
+import org.geysermc.geyser.util.BlockEntityUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityType;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
@@ -43,12 +49,17 @@ import static me.geyserextensionists.geyserdisplayentity.GeyserDisplayEntity.MIN
  * <p>
  * Bedrock can place, scale and turn that entity about the vertical axis only, so this applies when Java's result
  * is upright, like furniture in floor frames; anything else keeps the frame block.
+ * <p>
+ * A plain vanilla block item (no item_model or custom_model_data) is drawn by the block cube of
+ * {@code geyser:item_display} instead, whose bones take any rotation, so it lies against the wall like Java's.
  */
 public class FurnitureFrameEntity extends ItemFrameEntity {
 
     private static final Quaternionf HALF_TURN = Quaternionf.fromAngleDegAxis(180f, 0f, 1f, 0f);
 
-    private record Placement(Vector3f position, float yaw, float scale, ItemStack item, boolean border) {
+    // cube and rotation are set when the block cube draws the item, which takes the whole rotation in its bones
+    private record Placement(Vector3f position, float yaw, float scale, ItemStack item, boolean border,
+                             BlockShapes.Shape cube, Quaternionf rotation) {
     }
 
     private final Vector3i frameBlock;
@@ -107,28 +118,28 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
         }
     }
 
-    // Visible frames keep an empty frame under the model, like Java draws the frame behind the item; invisible ones none
+    // Visible frames keep an empty frame under the model, like Java draws the frame behind the item; invisible ones
+    // show the world's own block there (a wall sign the frame hangs over, or air)
     private void sendFrameBlock(boolean border) {
+        if (!border) {
+            sendWorldBlock();
+            return;
+        }
         boolean glow = getJavaDefinition().is(EntityType.GLOW_ITEM_FRAME);
         UpdateBlockPacket block = new UpdateBlockPacket();
         block.setDataLayer(0);
         block.setBlockPosition(frameBlock);
-        if (border) {
-            block.setDefinition(session.getBlockMappings().getItemFrame(NbtMap.builder()
-                    .putString("name", glow ? "minecraft:glow_frame" : "minecraft:frame")
-                    .putCompound("states", NbtMap.builder()
-                            .putInt("facing_direction", direction.ordinal())
-                            .putByte("item_frame_map_bit", (byte) 0)
-                            .putByte("item_frame_photo_bit", (byte) 0)
-                            .build())
-                    .build()));
-        } else {
-            block.setDefinition(session.getBlockMappings().getBedrockAir());
-        }
+        block.setDefinition(session.getBlockMappings().getItemFrame(NbtMap.builder()
+                .putString("name", glow ? "minecraft:glow_frame" : "minecraft:frame")
+                .putCompound("states", NbtMap.builder()
+                        .putInt("facing_direction", direction.ordinal())
+                        .putByte("item_frame_map_bit", (byte) 0)
+                        .putByte("item_frame_photo_bit", (byte) 0)
+                        .build())
+                .build()));
         block.getFlags().add(UpdateBlockPacket.Flag.PRIORITY);
         block.getFlags().add(UpdateBlockPacket.Flag.NETWORK);
         session.sendUpstreamPacket(block);
-        if (!border) return;
 
         BlockEntityDataPacket empty = new BlockEntityDataPacket();
         empty.setBlockPosition(frameBlock);
@@ -146,6 +157,34 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
     public void despawnEntity() {
         removeModel();
         super.despawnEntity();
+        // Geyser clears the frame's block space to air, which would hide a sign sharing it
+        sendWorldBlock();
+    }
+
+    /**
+     * Puts back the Java world's block in the frame's block space. A Bedrock frame is a block, so it replaces what Java
+     * draws alongside the frame entity there, such as a wall sign. Its block entity is sent without Java data, so a
+     * sign comes back blank.
+     */
+    private void sendWorldBlock() {
+        int javaState = session.getGeyser().getWorldManager().getBlockAt(session, frameBlock);
+        UpdateBlockPacket block = new UpdateBlockPacket();
+        block.setDataLayer(0);
+        block.setBlockPosition(frameBlock);
+        block.setDefinition(session.getBlockMappings().getBedrockBlock(javaState));
+        block.getFlags().add(UpdateBlockPacket.Flag.PRIORITY);
+        block.getFlags().add(UpdateBlockPacket.Flag.NETWORK);
+        session.sendUpstreamPacket(block);
+
+        BlockState state = BlockState.of(javaState);
+        BlockEntityType type = state.block().blockEntityType();
+        if (type == null) return;
+        BlockEntityTranslator translator = BlockEntityUtils.getBlockEntityTranslator(type);
+        if (translator == null) return;
+        BlockEntityDataPacket entity = new BlockEntityDataPacket();
+        entity.setBlockPosition(frameBlock);
+        entity.setData(translator.getBlockEntityTag(session, type, frameBlock.getX(), frameBlock.getY(), frameBlock.getZ(), null, state));
+        session.sendUpstreamPacket(entity);
     }
 
     // Geyser sends moves to geyserId, which is the model while one is drawn: with the frame's own pitch (-90 on the
@@ -183,7 +222,7 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
         boolean visible = !getFlag(EntityFlag.INVISIBLE);
         DataComponents components = item.getDataComponentsPatch();
         Key model = components == null ? null : components.get(DataComponentTypes.ITEM_MODEL);
-        if (model == null) return skip("item without item_model");
+        if (model == null) return cubePlacement(components, visible);
         DisplayTransforms.Transform fixed = DisplayTransforms.get(model.asString());
         if (fixed == null) return skip(model.asString() + " not in display_transforms.json");
 
@@ -206,7 +245,25 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
         Vector3f offset = frame.rotate(Vector3f.from(0, 0, visible ? 0.4375f : 0.5f).add(spin.rotate(fixed.translation().mul(0.5f))));
         Vector3f position = centre.add(offset).sub(0, scale / 2, 0);
         log(model.asString() + " drawn at " + position + ", yaw " + bedrockYaw + ", scale " + scale);
-        return new Placement(position, bedrockYaw, scale, item, visible);
+        return new Placement(position, bedrockYaw, scale, item, visible, null, null);
+    }
+
+    /**
+     * A plain vanilla block item, drawn by the block cube. Its model uses block/block.json's fixed transform (no
+     * translation or rotation, half size), so Java draws a model point m (in blocks) at
+     * centre + frame * (back + spin * 0.25 * (m - 0.5)).
+     */
+    private Placement cubePlacement(DataComponents components, boolean visible) {
+        if (components != null && components.get(DataComponentTypes.CUSTOM_MODEL_DATA) != null) return skip("item without item_model");
+        String javaItem = session.getItemMappings().getMapping(item).getJavaItem().javaIdentifier().toString();
+        BlockShapes.Shape shape = BlockShapes.forItem(javaItem);
+        if (shape == null) return skip(javaItem + " has no block cube shape");
+
+        Quaternionf frame = frameRotation();
+        Quaternionf rotation = frame.mul(Quaternionf.fromAngleDegAxis(itemRotation * 45f, 0f, 0f, 1f));
+        Vector3f position = position().add(step().mul(0.46875f)).add(frame.rotate(Vector3f.from(0, 0, visible ? 0.4375f : 0.5f)));
+        log(javaItem + " drawn as a block at " + position);
+        return new Placement(position, 0f, 0.25f, item, visible, shape, rotation);
     }
 
     private Placement skip(String reason) {
@@ -255,16 +312,23 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
         add.setHeadRotation(placement.yaw());
         add.setBodyRotation(placement.yaw());
         add.getMetadata().putFlags(new EnumMap<>(EntityFlag.class));
-        add.getMetadata().put(EntityDataTypes.SCALE, placement.scale());
+        add.getMetadata().put(EntityDataTypes.SCALE, placement.cube() == null ? placement.scale() : 1f);
 
-        // The item rig's own scale stays 1: the entity scale above is what reaches the attachable
         GeyserEntityPropertyManager properties = new GeyserEntityPropertyManager(GeyserDisplayEntity.itemDisplayDefinition().registeredProperties());
-        for (String id : new String[]{"geyser:s_x", "geyser:s_y", "geyser:s_z", "geyser:s_q"}) {
-            properties.addProperty(new FloatProperty(Identifier.of(id), MAX_VALUE, MIN_VALUE, 0F), 1f);
+        if (placement.cube() == null) {
+            // The item rig's own scale stays 1: the entity scale above is what reaches the attachable
+            for (String id : new String[]{"geyser:s_x", "geyser:s_y", "geyser:s_z", "geyser:s_q"}) {
+                properties.addProperty(new FloatProperty(Identifier.of(id), MAX_VALUE, MIN_VALUE, 0F), 1f);
+            }
+        } else {
+            cubeProperties(properties, placement);
         }
         properties.applyIntProperties(add.getProperties().getIntProperties());
         properties.applyFloatProperties(add.getProperties().getFloatProperties());
         session.sendUpstreamPacket(add);
+
+        drawn = placement;
+        if (placement.cube() != null) return;
 
         MobArmorEquipmentPacket equipment = new MobArmorEquipmentPacket();
         equipment.setRuntimeEntityId(geyserId);
@@ -274,8 +338,32 @@ public class FurnitureFrameEntity extends ItemFrameEntity {
         equipment.setBoots(ItemData.AIR);
         equipment.setBody(ItemData.AIR);
         session.sendUpstreamPacket(equipment);
+    }
 
-        drawn = placement;
+    // The block cube's bones, as ItemDisplayEntity sets them: the model sits at the entity, turned and scaled by the
+    // left rotation and scale, with the box centred on it
+    private static void cubeProperties(GeyserEntityPropertyManager properties, Placement placement) {
+        BlockShapes.Shape shape = placement.cube();
+        Vector3f left = ItemDisplayEntity.toBedrockEuler(placement.rotation());
+        float[] floats = {0, 0, 0, left.getX(), left.getY(), left.getZ(), placement.scale(), placement.scale(), placement.scale(), 0, 0, 0};
+        String[] floatIds = {"geyser:t_x", "geyser:t_y", "geyser:t_z", "geyser:r_x", "geyser:r_y", "geyser:r_z", "geyser:s_x", "geyser:s_y", "geyser:s_z",
+                ItemDisplayEntity.RIGHT_ROTATION_X, ItemDisplayEntity.RIGHT_ROTATION_Y, ItemDisplayEntity.RIGHT_ROTATION_Z};
+        for (int i = 0; i < floats.length; i++) setFloat(properties, floatIds[i], floats[i]);
+        for (int i = 0; i < 3; i++) {
+            setFloat(properties, ItemDisplayEntity.BOX[i], shape.from()[i] - 8);
+            setFloat(properties, ItemDisplayEntity.BOX[i + 3], shape.to()[i] - 8);
+        }
+        for (int i = 0; i < 6; i++) setInt(properties, ItemDisplayEntity.FACES[i], shape.faces()[i]);
+        setInt(properties, ItemDisplayEntity.FLAGS, (shape.translucent() ? 1 : 0) | 2);
+        setInt(properties, ItemDisplayEntity.BLOCK_MODE, 1);
+    }
+
+    private static void setFloat(GeyserEntityPropertyManager properties, String id, float value) {
+        properties.addProperty(new FloatProperty(Identifier.of(id), MAX_VALUE, MIN_VALUE, 0F), value);
+    }
+
+    private static void setInt(GeyserEntityPropertyManager properties, String id, int value) {
+        properties.addProperty(new IntProperty(Identifier.of(id), MAX_VALUE, MIN_VALUE, 0), value);
     }
 
     private void removeModel() {

@@ -209,7 +209,7 @@ public class SlotDisplayEntity extends Entity {
         moveAbsolute(position, getYaw(), getPitch(), false, true);
     }
 
-    protected Vector3f toEulerZYX(Quaternionf q) {
+    protected static Vector3f toEulerZYX(Quaternionf q) {
         Quaternionf qn = q.normalize();
 
         Matrix3f m = Matrix3f.createRotation(qn);
