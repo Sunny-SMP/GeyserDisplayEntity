@@ -120,7 +120,7 @@ This works on Geyser from before and after #6832 (checked on both by starting Ge
 - `tools/build_pack.py` sets the manifest version to when the pack's inputs (`pack/`, `tools/block_renderer/`, itself) last changed, as `YYYY.MMDD.HHMM` in UTC: the newest commit touching them, or the newest uncommitted change. Bedrock ignores a pack whose version isn't higher than one it already has with the same UUID, so the version only ever increases. Each part stays at or below 65535, which Bedrock requires.
 
 ### Build
-- Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork, `2.12.1-SNAPSHOT`) from the SunnyInfra repository instead of `org.geysermc.geyser`.
+- Compiles against `net.sunnysmp.geyser:core` / `api` (SunnySMP's Geyser fork, `2.12.2-SNAPSHOT`) from the SunnyInfra repository instead of `org.geysermc.geyser`.
 - Java 25 toolchain (was 21), Shadow 9.6.1, newer Gradle wrapper, and a `gradle.properties` with build caching and configuration cache turned on.
 - Group is `net.sunnysmp`.
 
