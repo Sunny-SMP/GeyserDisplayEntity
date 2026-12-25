@@ -20,7 +20,7 @@ files = sorted(p for p in pack.rglob("*") if p.is_file())
 
 # What the pack is made from. The generated textures are gitignored, so generate.py stands in for them; the built
 # .mcpack is output, not input
-INPUTS = ["--", "pack", "tools/block_renderer", "tools/text_renderer", "tools/build_pack.py", ":(exclude)*.md", ":(exclude)**/__pycache__"]
+INPUTS = ["--", "pack", "tools/block_renderer", "tools/text_renderer", "tools/atlas.py", "tools/build_pack.py", ":(exclude)*.md", ":(exclude)**/__pycache__"]
 
 
 def git(*args):
@@ -73,7 +73,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             manifest["header"]["version"] = version
             for module in manifest["modules"]:
                 module["version"] = version
-            data = json.dumps(manifest, indent=4).encode()
+            data = json.dumps(manifest).encode()
+        if path.suffix == ".json":  # less for clients to read
+            data = json.dumps(json.loads(data), separators=(",", ":"), ensure_ascii=False).encode()
         info = zipfile.ZipInfo(path.relative_to(pack).as_posix(), date_time=(2024, 1, 1, 0, 0, 0))
         # PNGs are compressed already: deflating them again only adds a few bytes
         info.compress_type = zipfile.ZIP_STORED if path.suffix == ".png" else zipfile.ZIP_DEFLATED

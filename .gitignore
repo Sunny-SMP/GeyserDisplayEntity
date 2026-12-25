@@ -134,3 +134,6 @@ runs/
 
 # Text renderer textures, generated from the vanilla client by tools/text_renderer/generate.py
 /pack/textures/gt/
+
+# Python bytecode of tools/
+__pycache__/
