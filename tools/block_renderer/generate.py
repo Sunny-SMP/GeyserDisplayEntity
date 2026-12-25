@@ -17,13 +17,13 @@ many states for that, a face the main box leaves empty takes the texture of the 
 
 Usage: uv run tools/block_renderer/generate.py <client.jar> [repo root]
 """
-import colorsys, hashlib, io, itertools, json, math, shutil, sys, zipfile
+import hashlib, io, itertools, json, math, shutil, sys, zipfile
 from pathlib import Path
 
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages, png
+from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages, palette_groups
 
 FACES = ["north", "south", "east", "west", "up", "down"]
 NORMALS = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
@@ -300,7 +300,7 @@ class Generator:
         """
         used = {texture for key in self.baked for texture in key[6:12] if texture >= 0}
         by_size = {}
-        for index in sorted(used, key=lambda index: colour_order(self.images[index]) + (index,)):
+        for index in sorted(used):
             image = self.images[index]
             # Enlarging a texture evenly draws the same, and lets sizes share pages
             image = image.resize((cell_size(image.width), cell_size(image.height)), Image.Resampling.NEAREST)
@@ -309,10 +309,11 @@ class Generator:
         where = {-1: -1}
         for size in sorted(by_size, key=lambda size: (-len(by_size[size]), size)):
             cells = list(by_size[size].values())
-            for i, (_, indices) in enumerate(cells):
-                for index in indices:
-                    where[index] = len(self.pages) * CELLS + i
-            self.pages += pages([image for image, _ in cells])
+            for group in palette_groups([image for image, _ in cells]):
+                for cell, i in enumerate(group):
+                    for index in cells[i][1]:
+                        where[index] = len(self.pages) * CELLS + cell
+                self.pages += pages([cells[i][0] for i in group])
         self.baked = [key[:6] + tuple(where[texture] for texture in key[6:12]) + key[12:] for key in self.baked]
         self.used = len(used)
 
@@ -450,13 +451,6 @@ class Generator:
 def cell_size(size):
     """The size of the cells a texture of this width or height goes in: a multiple of it, so its pixels stay even."""
     return next((cell for cell in (16, 12, 14, 10) if cell % size == 0), size)
-
-
-def colour_order(image):
-    """Sorts textures by hue, greys apart, so each page holds few colours and compresses better."""
-    visible = [px for px in image.get_flattened_data() if px[3]] or [(0, 0, 0, 0)]
-    hue, saturation, value = colorsys.rgb_to_hsv(*(sum(px[i] for px in visible) / len(visible) / 255 for i in range(3)))
-    return saturation >= 0.15, round(hue * 24), value
 
 
 def alternatives(when):
@@ -623,7 +617,7 @@ def write_pack(pack, gen):
     for old in textures_dir.glob("*.png"):
         old.unlink()
     for index, page in enumerate(gen.pages):
-        (textures_dir / f"{base36(index)}.png").write_bytes(png(page))
+        page.save(textures_dir / f"{base36(index)}.png")
 
     # One geometry per face and page cell: the shared bone chain and a unit cube centred on its last bone with only that
     # face, showing that cell

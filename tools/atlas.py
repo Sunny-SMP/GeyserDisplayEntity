@@ -9,8 +9,6 @@ so the pack has a copy of each face's geometry per cell, with its UVs on that ce
 page from an array of textures and the cell from an array of geometries. A geometry's UVs are relative to its
 texture_width and texture_height, not to the image's real size, so the same copies fit pages of any cell size.
 """
-import io
-
 from PIL import Image
 
 GRID = 8
@@ -31,27 +29,35 @@ def base36(n):
             return text
 
 
-def png(image):
+def palette_groups(images):
     """
-    The smallest lossless PNG of an image: as is, or with a palette (alpha in tRNS) when it has 256 colours or fewer.
-    Pillow writes no chunks beyond what the image needs.
+    Splits images of one size into pages, as lists of indices, so that each page has at most 256 colours and its PNG can
+    use a palette. A page starts with the image that has the most colours, then takes those that add the fewest.
     """
-    options = []
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    options.append(out.getvalue())
-    colours = image.getcolors(256)
-    if colours:
-        palette = [c for _, c in colours]
-        index = {c: i for i, c in enumerate(palette)}
-        indexed = Image.new("P", image.size)
-        indexed.putdata([index[px] for px in image.get_flattened_data()])
-        indexed.putpalette([v for c in palette for v in c[:3]])
-        out = io.BytesIO()
-        alpha = bytes(c[3] for c in palette)
-        indexed.save(out, "PNG", optimize=True, **({"transparency": alpha} if any(a < 255 for a in alpha) else {}))
-        options.append(out.getvalue())
-    return min(options, key=len)
+    colours = [{colour for _, colour in image.getcolors(image.width * image.height)} for image in images]
+    users = {}
+    for i, own in enumerate(colours):
+        for colour in own:
+            users.setdefault(colour, []).append(i)
+    left = set(range(len(images)))
+    groups = []
+    while left:
+        group, palette = [], set()
+        adds = [len(own) for own in colours]  # how many colours each image has that the page doesn't
+        best = max(left, key=lambda i: (adds[i], -i))
+        # 255, as the empty cells of a page add transparent black
+        while not group or len(palette) + adds[best] <= 255:
+            group.append(best)
+            left.remove(best)
+            if not left or len(group) == CELLS:
+                break
+            for colour in colours[best] - palette:
+                for i in users[colour]:
+                    adds[i] -= 1
+            palette |= colours[best]
+            best = min(left, key=lambda i: (adds[i], -len(colours[i]), i))
+        groups.append(group)
+    return groups
 
 
 def pages(images):

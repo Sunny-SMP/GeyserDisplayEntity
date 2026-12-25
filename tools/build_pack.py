@@ -8,10 +8,15 @@ the same UUID, so the version must only ever increase; a content hash didn't.
 Run tools/block_renderer/generate.py first: it writes the block renderer's textures and generated pack files.
 """
 import json
+import os
 import subprocess
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+
+import zopfli.png
+import zopfli.zlib
 
 root = Path(__file__).resolve().parents[1]
 pack = root / "pack"
@@ -65,19 +70,45 @@ if changed is None:
     raise SystemExit("build_pack.py needs git to version the pack")
 version = manifest_version(changed)
 
-with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-    for path in files:
-        data = path.read_bytes()
+
+class Deflated:
+    """Hands zipfile data that zopfli has already deflated, in place of its own compressor."""
+    def __init__(self, data):
+        self.data = data
+
+    def compress(self, _):
+        return b""
+
+    def flush(self):
+        return self.data
+
+
+def content(path):
+    """What the pack holds for a file, and the same deflated, or None if deflating it again wouldn't help."""
+    data = path.read_bytes()
+    if path.suffix == ".png":  # compressed already, so the zip stores it as is
+        smallest = zopfli.png.optimize(data)
+        # Not as greyscale (colour type 0 or 4), which Bedrock isn't known to read
+        return data if smallest[25] in (0, 4) else smallest, None
+    if path.suffix == ".json":  # less for clients to read
+        document = json.loads(data)
         if path.name == "manifest.json" and path.parent == pack:
-            manifest = json.loads(data)
-            manifest["header"]["version"] = version
-            for module in manifest["modules"]:
+            document["header"]["version"] = version
+            for module in document["modules"]:
                 module["version"] = version
-            data = json.dumps(manifest).encode()
-        if path.suffix == ".json":  # less for clients to read
-            data = json.dumps(json.loads(data), separators=(",", ":"), ensure_ascii=False).encode()
+        data = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode()
+    return data, zopfli.zlib.compress(data)[2:-4]  # without zlib's header and checksum
+
+
+with ThreadPoolExecutor(os.cpu_count()) as pool:  # zopfli lets other threads run
+    contents = list(pool.map(content, files))
+
+with zipfile.ZipFile(out, "w") as z:
+    for path, (data, deflated) in zip(files, contents):
         info = zipfile.ZipInfo(path.relative_to(pack).as_posix(), date_time=(2024, 1, 1, 0, 0, 0))
-        # PNGs are compressed already: deflating them again only adds a few bytes
-        info.compress_type = zipfile.ZIP_STORED if path.suffix == ".png" else zipfile.ZIP_DEFLATED
-        z.writestr(info, data)
+        info.compress_type = zipfile.ZIP_DEFLATED if deflated else zipfile.ZIP_STORED
+        with z.open(info, "w") as file:
+            if deflated:
+                file._compressor = Deflated(deflated)
+            file.write(data)
 print(f"{out} ({out.stat().st_size // 1024} KiB, version {'.'.join(map(str, version))})")

@@ -116,7 +116,17 @@
                 "t104": "textures/gd/2w",
                 "t105": "textures/gd/2x",
                 "t106": "textures/gd/2y",
-                "t107": "textures/gd/2z"
+                "t107": "textures/gd/2z",
+                "t108": "textures/gd/30",
+                "t109": "textures/gd/31",
+                "t110": "textures/gd/32",
+                "t111": "textures/gd/33",
+                "t112": "textures/gd/34",
+                "t113": "textures/gd/35",
+                "t114": "textures/gd/36",
+                "t115": "textures/gd/37",
+                "t116": "textures/gd/38",
+                "t117": "textures/gd/39"
             },
             "geometry": {
                 "n0": "geometry.geyser_block_n0",

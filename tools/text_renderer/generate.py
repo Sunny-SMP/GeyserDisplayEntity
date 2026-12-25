@@ -28,7 +28,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages, png
+from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages
 
 # The block renderer's face mapping: Java's south face is Bedrock's north one
 BEDROCK_FACE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
@@ -161,15 +161,15 @@ def main():
         old.unlink()
     glyph_pages = pages(list(cells.values()))
     for i, page in enumerate(glyph_pages):
-        (textures / f"{base36(i)}.png").write_bytes(png(page))
+        page.save(textures / f"{base36(i)}.png")
     # Background: a white cell per alpha step, since a render controller can tint a texture but not change its alpha
     [page] = pages([Image.new("RGBA", (1, 1), (255, 255, 255, round(level * 255 / BG_LEVELS)))
                     for level in range(1, BG_LEVELS + 1)])
-    (textures / "bg.png").write_bytes(png(page))
+    page.save(textures / "bg.png")
     for name in paintings:
         if name not in KZ and name not in CLIENT_PAINTINGS:
             image = Image.open(io.BytesIO(zf.read(f"{PAINTINGS}{name}.png"))).convert("RGBA")
-            (textures / f"painting_{name}.png").write_bytes(png(image))
+            image.save(textures / f"painting_{name}.png")
 
     tsv = root / "src/main/resources/text_glyphs.tsv"
     lines = [
