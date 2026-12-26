@@ -6,9 +6,9 @@ vanilla block textures and cut down to the block's box. This script produces:
 
   * src/main/resources/block_render.tsv - per block, its blockstate rules leading to a shape (box + face textures),
     and per block item the shape of its item model. The extension reads it at startup.
-  * pack/textures/gd/*.png - the block and sprite textures (first animation frame, biome tint baked in), named by
-    their index in base 36.
-  * pack/entity, pack/models/entity, pack/render_controllers, pack/animations - the files that list those textures.
+  * pack/textures/gd/*.png - pages of block and sprite textures (first animation frame, biome tint baked in), named by
+    their number in base 36. A face's texture is page * 64 + cell (see tools/atlas.py).
+  * pack/entity, pack/models/entity, pack/render_controllers, pack/animations - the files that list those pages.
 
 Only one box per model is used: the biggest element. Blocks made of several boxes (stairs, connected fences, ...)
 show their main box. Multipart blocks whose other parts lie flat on a face of that box (the books of a chiseled
@@ -22,6 +22,9 @@ from pathlib import Path
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages, palette_groups
+
 FACES = ["north", "south", "east", "west", "up", "down"]
 NORMALS = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 DIRECTION = {v: k for k, v in NORMALS.items()}
@@ -33,9 +36,10 @@ COPLANAR = 0.05
 # Most blockstates a multipart block may have for its faces to be composited per state
 MAX_COMPOSITE_STATES = 1024
 
-# Which Bedrock geometry face shows each Java face. The pack's bone space has Z flipped against Java's world axes,
-# so north and south swap.
-BEDROCK_FACE = {"north": "south", "south": "north", "east": "east", "west": "west", "up": "up", "down": "down"}
+# Which Bedrock geometry face shows each Java face. The pack's bone space has Z flipped against Java's world axes, so
+# north and south swap. X isn't flipped, but Bedrock names the sides of a model as seen by an entity facing north: its
+# east face is the one towards negative X, so east and west swap too.
+BEDROCK_FACE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
 SHORT = {"north": "n", "south": "s", "east": "e", "west": "w", "up": "u", "down": "d"}
 
 # Default biome colours for tinted faces (plains), as Java's BlockColors would use outside a world
@@ -289,6 +293,30 @@ class Generator:
             baked[index] = key[:6] + tuple(faces) + (flags,)
         self.baked = baked
 
+    def pack_pages(self):
+        """
+        Packs the textures the baked shapes use into pages, and points the shapes at their page and cell. A texture only
+        its crops are used of isn't packed.
+        """
+        used = {texture for key in self.baked for texture in key[6:12] if texture >= 0}
+        by_size = {}
+        for index in sorted(used):
+            image = self.images[index]
+            # Enlarging a texture evenly draws the same, and lets sizes share pages
+            image = image.resize((cell_size(image.width), cell_size(image.height)), Image.Resampling.NEAREST)
+            by_size.setdefault(image.size, {}).setdefault(image.tobytes(), (image, []))[1].append(index)
+        self.pages = []
+        where = {-1: -1}
+        for size in sorted(by_size, key=lambda size: (-len(by_size[size]), size)):
+            cells = list(by_size[size].values())
+            for group in palette_groups([image for image, _ in cells]):
+                for cell, i in enumerate(group):
+                    for index in cells[i][1]:
+                        where[index] = len(self.pages) * CELLS + cell
+                self.pages += pages([cells[i][0] for i in group])
+        self.baked = [key[:6] + tuple(where[texture] for texture in key[6:12]) + key[12:] for key in self.baked]
+        self.used = len(used)
+
     def layers(self, model_ref, owner, rot, world_face, plane, uvlock=False):
         """
         The textured faces of a model, turned by `rot`, that face `world_face` and lie on `plane`: (texture, tint, uv,
@@ -418,6 +446,11 @@ class Generator:
             return None
         key = tuple(round(v, 4) for v in lo + hi) + tuple(faces[f] for f in FACES) + (flags,)
         return self.shapes.setdefault(key, len(self.shapes))
+
+
+def cell_size(size):
+    """The size of the cells a texture of this width or height goes in: a multiple of it, so its pixels stay even."""
+    return next((cell for cell in (16, 12, 14, 10) if cell % size == 0), size)
 
 
 def alternatives(when):
@@ -564,67 +597,35 @@ def main():
             items += 1
 
     gen.bake_crops()
+    gen.pack_pages()
     shape_lines = [f"shape\t{index}\t" + "\t".join(str(v) for v in key) for index, key in enumerate(gen.baked)]
     out = root / "src/main/resources/block_render.tsv"
     out.write_text("# Generated by tools/block_renderer/generate.py - do not edit\n"
-                   "# shape: index, box from xyz, box to xyz (pixels), face textures n s e w u d (-1 = none), flags (1 = translucent)\n"
+                   "# shape: index, box from xyz, box to xyz (pixels), face textures n s e w u d (page * 64 + cell, -1 = none), flags (1 = translucent)\n"
                    "# sprite: flat item, shape, display transforms (tx,ty,tz,rx,ry,rz,scale) for " + " ".join(CONTEXTS) + "\n"
                    + "\n".join(shape_lines + lines) + "\n")
 
     write_pack(root / "pack", gen)
     print(f"blocks: {len(blockstates) - len(missing)} of {len(blockstates)} (no model box: {len(missing)}), "
-          f"block items: {items}, sprites: {sprites}, shapes: {len(gen.shapes)}, textures: {len(gen.textures)} ({len(gen.translucent)} translucent)")
-
-
-def base36(n):
-    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
-    text = ""
-    while True:
-        n, d = divmod(n, 36)
-        text = digits[d] + text
-        if n == 0:
-            return text
-
-
-def png(image):
-    """
-    The smallest lossless PNG of an image: as is, or with a palette (alpha in tRNS) when it has 256 colours or fewer,
-    which most block and item textures do. Pillow writes no chunks beyond what the image needs.
-    """
-    options = []
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    options.append(out.getvalue())
-    colours = image.getcolors(256)
-    if colours:
-        palette = [c for _, c in colours]
-        index = {c: i for i, c in enumerate(palette)}
-        indexed = Image.new("P", image.size)
-        indexed.putdata([index[px] for px in image.get_flattened_data()])
-        indexed.putpalette([v for c in palette for v in c[:3]])
-        out = io.BytesIO()
-        alpha = bytes(c[3] for c in palette)
-        indexed.save(out, "PNG", optimize=True, **({"transparency": alpha} if any(a < 255 for a in alpha) else {}))
-        options.append(out.getvalue())
-    return min(options, key=len)
+          f"block items: {items}, sprites: {sprites}, shapes: {len(gen.shapes)}, textures: {gen.used} on {len(gen.pages)} pages")
 
 
 def write_pack(pack, gen):
-    # Short paths: every zip entry carries its name twice, which adds up over thousands of small textures
     shutil.rmtree(pack / "textures/geyser_display", ignore_errors=True)
     textures_dir = pack / "textures/gd"
     textures_dir.mkdir(parents=True, exist_ok=True)
     for old in textures_dir.glob("*.png"):
         old.unlink()
-    for index, image in gen.images.items():
-        (textures_dir / f"{base36(index)}.png").write_bytes(png(image))
-    count = len(gen.textures)
+    for index, page in enumerate(gen.pages):
+        page.save(textures_dir / f"{base36(index)}.png")
 
-    # One geometry per face: the shared bone chain and a unit cube centred on its last bone with only that face
+    # One geometry per face and page cell: the shared bone chain and a unit cube centred on its last bone with only that
+    # face, showing that cell
     geometries = []
-    for face in FACES:
+    for face, cell in itertools.product(FACES, range(CELLS)):
         geometries.append({
-            "description": {"identifier": f"geometry.geyser_block_{face}", "texture_width": 16, "texture_height": 16,
+            "description": {"identifier": f"geometry.geyser_block_{SHORT[face]}{cell}",
+                            "texture_width": GRID * CELL_UV, "texture_height": GRID * CELL_UV,
                             "visible_bounds_width": 16, "visible_bounds_height": 16, "visible_bounds_offset": [0, 0, 0]},
             "bones": [
                 {"name": "block_billboard", "pivot": [0, 0, 0]},
@@ -633,26 +634,27 @@ def write_pack(pack, gen):
                 {"name": "block_right", "parent": "block_scale", "pivot": [0, 0, 0]},
                 {"name": "block_shape", "parent": "block_right", "pivot": [0, 0, 0], "cubes": [
                     {"origin": [-8, -8, -8], "size": [16, 16, 16],
-                     "uv": {BEDROCK_FACE[face]: {"uv": [0, 0], "uv_size": [16, 16]}}}]},
+                     "uv": {BEDROCK_FACE[face]: cell_uv(cell)}}]},
             ],
         })
     (pack / "models/entity/geyser_block.geo.json").write_text(json.dumps(
-        {"format_version": "1.12.0", "minecraft:geometry": geometries}, indent="\t"))
+        {"format_version": "1.12.0", "minecraft:geometry": geometries}, separators=(",", ":")))
 
     p = lambda name: f"q.property('geyser:{name}')"
-    texture_array = [f"Texture.t{i}" for i in range(count)]
+    page_array = [f"Texture.t{i}" for i in range(len(gen.pages))]
     controllers = {}
-    # Each face's texture is already cut to what its box shows (see Generator.crop), so it covers the whole face.
+    # Each face's texture is already cut to what its box shows (see Generator.crop), so its cell covers the whole face.
     # ignore_lighting only takes a constant, so a display with Java's brightness override (b_flags 4) draws with
     # an unlit copy of each controller
     for face in FACES:
         for suffix, unlit in (("", False), ("_unlit", True)):
             controllers[f"controller.render.geyser_block_{face}{suffix}"] = {
-                "arrays": {"textures": {"Array.textures": texture_array},
+                "arrays": {"textures": {"Array.pages": page_array},
+                           "geometries": {"Array.cells": [f"Geometry.{SHORT[face]}{cell}" for cell in range(CELLS)]},
                            "materials": {"Array.materials": ["Material.cutout", "Material.blend"]}},
-                "geometry": f"Geometry.block_{face}",
+                "geometry": f"Array.cells[math.mod({p('bf_' + SHORT[face])}, {CELLS})]",
                 "materials": [{"*": f"Array.materials[math.mod({p('b_flags')}, 2)]"}],
-                "textures": [f"Array.textures[{p('bf_' + SHORT[face])}]"],
+                "textures": [f"Array.pages[math.floor({p('bf_' + SHORT[face])} / {CELLS})]"],
                 **({"ignore_lighting": True} if unlit else {}),
             }
     (pack / "render_controllers/geyser_block.render_controllers.json").write_text(json.dumps(
@@ -679,8 +681,9 @@ def write_pack(pack, gen):
         }}},
     }, indent="\t"))
 
-    block_textures = {f"t{i}": f"textures/gd/{base36(i)}" for i in range(count)}
-    block_geometry = {f"block_{face}": f"geometry.geyser_block_{face}" for face in FACES}
+    block_textures = {f"t{i}": f"textures/gd/{base36(i)}" for i in range(len(gen.pages))}
+    block_geometry = {f"{SHORT[face]}{cell}": f"geometry.geyser_block_{SHORT[face]}{cell}"
+                      for face in FACES for cell in range(CELLS)}
     block_materials = {"cutout": "entity_alphatest", "blend": "entity_alphablend"}
     unlit = f"math.mod(math.floor({p('b_flags')} / 4), 2)"
     face_controllers = lambda extra: [

@@ -22,7 +22,8 @@ public final class BlockShapes {
     /**
      * @param from    box corner in pixels
      * @param to      opposite box corner in pixels
-     * @param faces   texture index per face, in the order north, south, east, west, up, down; -1 draws no face
+     * @param faces   texture per face (page * 64 + cell of the pack's texture pages), in the order north, south, east, west,
+     *                up, down; -1 draws no face
      * @param translucent whether any face needs blending (stained glass, ice, ...)
      */
     public record Shape(float[] from, float[] to, int[] faces, boolean translucent) {

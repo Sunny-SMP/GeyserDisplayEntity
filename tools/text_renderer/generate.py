@@ -1,22 +1,24 @@
 """Generate the glyph text renderer's data from a vanilla Java client jar.
 
 Bedrock draws a Java text display's nametag at a fixed size, so text displays are drawn by the resource pack's own
-quads instead: each character is a 16x16 texture cell on its own quad (see geyser:text_display). This script produces:
+quads instead: each character is a 16x16 cell of a texture page (see tools/atlas.py) on its own quad (see
+geyser:text_display). This script produces:
 
   * src/main/resources/text_glyphs.tsv - per character `codepoint, id, bold_id, advance`, and per atlas sprite
     `S, atlas, sprite, id`. The extension reads it.
-  * pack/textures/gt/*.png - the glyph cells (white, alpha kept, named by their id in base 36) and the background
-    colours' alpha steps (`_1`..`_63`).
+  * pack/textures/gt/*.png - the pages of glyph cells (white, alpha kept; glyph id i is cell i - 1), `bg` with a cell
+    per alpha step of the background colours, and the sprites the Bedrock client doesn't have.
   * pack/entity/text_display.entity.json, pack/models/entity/geyser_text.geo.json,
     pack/render_controllers/geyser_text.render_controllers.json, pack/animations/geyser_text.animation.json.
 
 Glyph cell: 16x16 text px, the line's top at row 4, the bitmap pasted at column 0 with its top row at 4 + (7 - ascent).
 Only bitmap and space providers of font/default.json are read (references followed); unifont and TTF are skipped.
 
-Sprite cell: what Java's AtlasGlyphProvider draws for a sprite object component (`{"atlas": ..., "sprite": ...}`): the
-whole sprite squeezed into 8x8 text px, its top 1 px above the line's (row 3), at column 0. Only the paintings atlas is
-covered. The cell is SPRITE_SCALE times the glyph cells' resolution so the picture keeps its detail, and keeps its own
-colours: the render controllers don't tint sprite ids (Java multiplies them by the text colour, white by default).
+Sprite: what Java's AtlasGlyphProvider draws for a sprite object component (`{"atlas": ..., "sprite": ...}`): the
+whole sprite squeezed into 8x8 text px, its top 1 px above the line's (row 3 of a cell), at column 0. Only the paintings
+atlas is covered. Its quad shows the whole painting, from the Bedrock client's own textures where it has the painting
+(so a player's own resource pack changes it there too). Sprites keep their own colours: the render controllers don't
+tint sprite ids (Java multiplies them by the text colour, white by default).
 
 Usage: uv run tools/text_renderer/generate.py <client.jar> [repo root]
 """
@@ -25,46 +27,37 @@ from pathlib import Path
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from atlas import CELL_UV, CELLS, GRID, base36, cell_uv, pages
+
 # The block renderer's face mapping: Java's south face is Bedrock's north one
-BEDROCK_FACE = {"north": "south", "south": "north", "east": "east", "west": "west", "up": "up", "down": "down"}
+BEDROCK_FACE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
 G = 8
 CELL = 16
 TOP = 4
 MAX_ID = 2047
 BG_LEVELS = 63
-SPRITE_SCALE = 8
 FRONT = 1.0
 PAINTINGS = "assets/minecraft/textures/painting/"
 
-
-def base36(n):
-    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
-    text = ""
-    while True:
-        n, d = divmod(n, 36)
-        text = digits[d] + text
-        if n == 0:
-            return text
-
-
-def png(image):
-    """The smallest lossless PNG of an image: as is, or with a palette (alpha in tRNS) when it has 256 colours or fewer."""
-    options = []
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    options.append(out.getvalue())
-    colours = image.getcolors(256)
-    if colours:
-        palette = [c for _, c in colours]
-        index = {c: i for i, c in enumerate(palette)}
-        indexed = Image.new("P", image.size)
-        indexed.putdata([index[px] for px in image.get_flattened_data()])
-        indexed.putpalette([v for c in palette for v in c[:3]])
-        out = io.BytesIO()
-        alpha = bytes(c[3] for c in palette)
-        indexed.save(out, "PNG", optimize=True, **({"transparency": alpha} if any(a < 255 for a in alpha) else {}))
-        options.append(out.getvalue())
-    return min(options, key=len)
+# The paintings the Bedrock client has (Mojang/bedrock-samples, resource_pack/textures/painting; the same pictures as
+# Java's on 1.26.70.3, but for a few pixels of dennis): the ones in kz.png, as x, y, width and height in its 256x256 pixels, and the ones with
+# a texture of their own
+KZ_SIZE = 256
+KZ = {
+    "kebab": (0, 0, 16, 16), "aztec": (16, 0, 16, 16), "alban": (32, 0, 16, 16), "aztec2": (48, 0, 16, 16),
+    "bomb": (64, 0, 16, 16), "plant": (80, 0, 16, 16), "wasteland": (96, 0, 16, 16),
+    "pool": (0, 32, 32, 16), "courbet": (32, 32, 32, 16), "sea": (64, 32, 32, 16), "sunset": (96, 32, 32, 16),
+    "creebet": (128, 32, 32, 16), "wanderer": (0, 64, 16, 32), "graham": (16, 64, 16, 32),
+    "fighters": (0, 96, 64, 32), "skeleton": (192, 64, 64, 48), "donkey_kong": (192, 112, 64, 48),
+    "match": (0, 128, 32, 32), "bust": (32, 128, 32, 32), "stage": (64, 128, 32, 32), "void": (96, 128, 32, 32),
+    "skull_and_roses": (128, 128, 32, 32), "wither": (160, 128, 32, 32),
+    "pointer": (0, 192, 64, 64), "pigscene": (64, 192, 64, 64), "burning_skull": (128, 192, 64, 64),
+}
+CLIENT_PAINTINGS = {
+    "backyard", "baroque", "bouquet", "cavebird", "changing", "cotan", "dennis", "endboss", "fern", "finding", "humble",
+    "lowmist", "meditative", "orb", "owlemons", "passage", "pond", "prairie_ride", "sunflowers", "tides", "unpacked",
+}
 
 
 def providers(zf, ref, seen=()):
@@ -156,14 +149,9 @@ def main():
         regular = cell_id(cell)
         glyphs[cp] = (regular, cell_id(bold) if full else regular, advance)
     first_sprite = len(cells) + 1
-    sprites = {}  # (atlas, sprite) -> id
-    for name in sorted(n for n in zf.namelist() if n.startswith(PAINTINGS) and n.endswith(".png")):
-        image = Image.open(io.BytesIO(zf.read(name))).convert("RGBA")
-        k = SPRITE_SCALE
-        cell = Image.new("RGBA", (CELL * k, CELL * k))
-        cell.paste(image.resize((8 * k, 8 * k), Image.NEAREST), (0, (TOP - 1) * k))
-        sprites[("minecraft:paintings", "minecraft:" + name[len(PAINTINGS):-4])] = cell_id(cell)
-    count = len(cells)
+    paintings = sorted(n[len(PAINTINGS):-4] for n in zf.namelist() if n.startswith(PAINTINGS) and n.endswith(".png"))
+    sprites = {("minecraft:paintings", f"minecraft:{name}"): first_sprite + i for i, name in enumerate(paintings)}
+    count = len(cells) + len(sprites)
     if count > MAX_ID:
         raise SystemExit(f"{count} glyph cells, ids stop at {MAX_ID}")
 
@@ -171,17 +159,22 @@ def main():
     textures.mkdir(parents=True, exist_ok=True)
     for old in textures.glob("*.png"):
         old.unlink()
-    for i, image in cells.items():
-        (textures / f"{base36(i)}.png").write_bytes(png(image))
+    glyph_pages = pages(list(cells.values()))
+    for i, page in enumerate(glyph_pages):
+        page.save(textures / f"{base36(i)}.png")
     # Background: a white cell per alpha step, since a render controller can tint a texture but not change its alpha
-    for level in range(1, BG_LEVELS + 1):
-        image = Image.new("RGBA", (CELL, CELL), (255, 255, 255, round(level * 255 / BG_LEVELS)))
-        (textures / f"_{level}.png").write_bytes(png(image))
+    [page] = pages([Image.new("RGBA", (1, 1), (255, 255, 255, round(level * 255 / BG_LEVELS)))
+                    for level in range(1, BG_LEVELS + 1)])
+    page.save(textures / "bg.png")
+    for name in paintings:
+        if name not in KZ and name not in CLIENT_PAINTINGS:
+            image = Image.open(io.BytesIO(zf.read(f"{PAINTINGS}{name}.png"))).convert("RGBA")
+            image.save(textures / f"painting_{name}.png")
 
     tsv = root / "src/main/resources/text_glyphs.tsv"
     lines = [
         "# Generated by tools/text_renderer/generate.py from the vanilla client's font/default.json. Do not edit.",
-        f"# {len(glyphs)} characters, glyph ids 1..{count} (a texture each in pack/textures/gt, base 36).",
+        f"# {len(glyphs)} characters, glyph ids 1..{first_sprite - 1} (id i is cell i - 1 of the pages in pack/textures/gt).",
         "# codepoint\tid\tbold_id\tadvance (text px, without bold's extra 1)",
         f"# S\tatlas\tsprite\tid: {len(sprites)} sprites, ids {first_sprite}..{count}, drawn untinted",
     ]
@@ -189,20 +182,31 @@ def main():
     lines += [f"S\t{atlas}\t{sprite}\t{i}" for (atlas, sprite), i in sorted(sprites.items())]
     tsv.write_text("\n".join(lines) + "\n")
 
-    write_pack(pack, count, first_sprite)
-    print(f"characters: {len(glyphs)}, sprites: {len(sprites)}, glyph cells: {count}, skipped (do not fit): {skipped}")
+    write_pack(pack, len(glyph_pages), first_sprite, paintings)
+    print(f"characters: {len(glyphs)}, sprites: {len(sprites)}, glyph cells: {len(cells)}, skipped (do not fit): {skipped}")
 
 
-def write_pack(pack, count, first_sprite):
+def write_pack(pack, page_count, first_sprite, paintings):
     p = lambda name: f"q.property('geyser:{name}')"
     flags = p("x_f")
-    # Quads: name -> geometry suffix. Each controller draws one texture, so each quad is its own geometry
+    # Quads: each controller draws one texture, so each quad is its own geometry
     quads = [f"glyph_{i}" for i in range(G)] + [f"shadow_{i}" for i in range(G)] + ["bg"]
 
+    # What a quad can show: suffix -> texture size and UV. A glyph quad shows a cell of a page, a painting of kz.png or
+    # a whole texture; the background a cell of its page, only the middle of it as a cell is a single pixel there
+    page_size = GRID * CELL_UV
+    whole = {"whole": (CELL_UV, {"uv": [0, 0], "uv_size": [CELL_UV, CELL_UV]})}
+    cells = {f"{cell}": (page_size, cell_uv(cell)) for cell in range(CELLS)}
+    kz = {f"kz_{name}": (KZ_SIZE, {"uv": KZ[name][:2], "uv_size": KZ[name][2:]}) for name in paintings if name in KZ}
+    middle = lambda n: n * CELL_UV + CELL_UV // 4
+    levels = {f"{cell}": (page_size, {"uv": [middle(cell % GRID), middle(cell // GRID)],
+                                      "uv_size": [CELL_UV // 2, CELL_UV // 2]}) for cell in range(BG_LEVELS)}
+    views = {quad: levels if quad == "bg" else cells | kz | whole for quad in quads}
+
     geometries = []
-    for quad in quads:
+    for quad, view, size, uv in ((quad, view, *shown) for quad in quads for view, shown in views[quad].items()):
         geometries.append({
-            "description": {"identifier": f"geometry.geyser_text_{quad}", "texture_width": 16, "texture_height": 16,
+            "description": {"identifier": f"geometry.geyser_text_{quad}_{view}", "texture_width": size, "texture_height": size,
                             "visible_bounds_width": 128, "visible_bounds_height": 128, "visible_bounds_offset": [0, 0, 0]},
             "bones": [
                 {"name": "text_billboard", "pivot": [0, 0, 0]},
@@ -211,11 +215,11 @@ def write_pack(pack, count, first_sprite):
                 {"name": "text_right", "parent": "text_scale", "pivot": [0, 0, 0]},
                 {"name": quad, "parent": "text_right", "pivot": [0, 0, 0], "cubes": [
                     {"origin": [-8, -8, 0], "size": [16, 16, 0],
-                     "uv": {BEDROCK_FACE["south"]: {"uv": [0, 0], "uv_size": [16, 16]}}}]},
+                     "uv": {BEDROCK_FACE["south"]: uv}}]},
             ],
         })
     (pack / "models/entity/geyser_text.geo.json").write_text(json.dumps(
-        {"format_version": "1.12.0", "minecraft:geometry": geometries}, indent="\t"))
+        {"format_version": "1.12.0", "minecraft:geometry": geometries}, separators=(",", ":")))
 
     channel = lambda value, n: (f"math.floor({value} / 65536)" if n == 0 else
                                 f"math.mod(math.floor({value} / 256), 256)" if n == 1 else f"math.mod({value}, 256)")
@@ -223,6 +227,16 @@ def write_pack(pack, count, first_sprite):
     shadowed = f"math.mod({flags}, 2) == 1"
     bg_alpha = f"math.mod(math.floor({flags} / 256), 256)"
     glyph_id = lambda i: f"math.mod({p(f'g{i}')}, 2048)"
+
+    # Per sprite id, from first_sprite on: its texture and the view of it. They come after the pages and the cells in the
+    # arrays below
+    sprite_textures = [f"Texture.painting_{name}" if name not in KZ else "Texture.kz" for name in paintings]
+    sprite_views = [f"kz_{name}" if name in KZ else "whole" for name in paintings]
+    glyph_textures = [f"Texture.g{n}" for n in range(page_count)] + sprite_textures
+    glyph_page = lambda glyph: (f"{glyph} >= {first_sprite} ? {glyph} - {first_sprite - page_count} : "
+                                f"math.floor(({glyph} - 1) / {CELLS})")
+    glyph_view = lambda glyph: (f"{glyph} >= {first_sprite} ? {glyph} - {first_sprite - CELLS} : "
+                                f"math.mod({glyph} - 1, {CELLS})")
 
     def overlay(value, shadow, glyph=None):
         # White glyph pixels take the colour in full (overlay alpha 1); the texture's own alpha is kept.
@@ -236,16 +250,20 @@ def write_pack(pack, count, first_sprite):
     for quad in quads:
         for suffix, unlit in (("", False), ("_unlit", True)):
             if quad == "bg":
-                texture = f"Array.bg[math.min({BG_LEVELS}, math.max(1, math.floor(({bg_alpha} + 2) / 4))) - 1]"
+                arrays = {"geometries": {"Array.views": [f"Geometry.bg_{view}" for view in levels]}}
+                geometry = f"Array.views[math.min({BG_LEVELS}, math.max(1, math.floor(({bg_alpha} + 2) / 4))) - 1]"
+                texture = "Texture.bg"
                 material, colour = "Material.blend", overlay(p("x_bgc"), False)
             else:
                 i = int(quad.split("_")[1])
-                texture = f"Array.glyphs[{glyph_id(i)} - 1]"
+                arrays = {"textures": {"Array.pages": glyph_textures},
+                          "geometries": {"Array.views": [f"Geometry.{quad}_{view}" for view in [*cells, *sprite_views]]}}
+                geometry = f"Array.views[{glyph_view(glyph_id(i))}]"
+                texture = f"Array.pages[{glyph_page(glyph_id(i))}]"
                 material, colour = "Material.cutout", overlay(p(f"c{i}"), quad.startswith("shadow"), glyph_id(i))
             controllers[f"controller.render.geyser_text_{quad}{suffix}"] = {
-                "arrays": {"textures": {"Array.glyphs": [f"Texture.g{n}" for n in range(1, count + 1)],
-                                        "Array.bg": [f"Texture.b{n}" for n in range(1, BG_LEVELS + 1)]}},
-                "geometry": f"Geometry.{quad}",
+                "arrays": arrays,
+                "geometry": geometry,
                 "materials": [{"*": material}],
                 "textures": [texture],
                 "overlay_color": colour,
@@ -272,10 +290,15 @@ def write_pack(pack, count, first_sprite):
         # Glyphs sit FRONT text px before the display's plane, so text drawn on a surface (a painting sprite on an
         # item display's canvas) wins the depth test as it does on Java, instead of z-fighting with it. The shadow
         # stays a quarter px behind its glyph
+        # The quad is 16 px wide: a glyph's cell fills it, a sprite's picture is squeezed into 8 px of the cell, from
+        # its column 0 and row 3
+        sprite = f"{glyph_id(i)} >= {first_sprite}"
         for name, shift, z in ((f"glyph_{i}", 0, FRONT), (f"shadow_{i}", 1, FRONT - 0.25)):
+            scale = f"{sprite} ? 0.2 : 0.4"
             bones[name] = {
-                "position": [f"0.4 * ({ox} + {gx} + {8 + shift})", f"-0.4 * ({oy} + {4 + shift})", -0.4 * z],
-                "scale": [0.4, 0.4, 1],
+                "position": [f"0.4 * ({ox} + {gx} + ({sprite} ? {4 + shift} : {8 + shift}))",
+                             f"-0.4 * ({oy} + ({sprite} ? {3 + shift} : {4 + shift}))", -0.4 * z],
+                "scale": [scale, scale, 1],
             }
     bt = f"math.mod(math.floor({flags} / 65536), 16)"
     bh = f"math.mod(math.floor({flags} / 1048576), 16)"
@@ -300,9 +323,11 @@ def write_pack(pack, count, first_sprite):
     entity = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
         "identifier": "geyser:text_display", "min_engine_version": "1.8.0",
         "materials": {"cutout": "entity_alphatest", "blend": "entity_alphablend"},
-        "textures": {**{f"g{n}": f"textures/gt/{base36(n)}" for n in range(1, count + 1)},
-                     **{f"b{n}": f"textures/gt/_{n}" for n in range(1, BG_LEVELS + 1)}},
-        "geometry": {quad: f"geometry.geyser_text_{quad}" for quad in quads},
+        "textures": {**{f"g{n}": f"textures/gt/{base36(n)}" for n in range(page_count)},
+                     "bg": "textures/gt/bg", "kz": "textures/painting/kz",
+                     **{f"painting_{name}": f"textures/{'painting/' if name in CLIENT_PAINTINGS else 'gt/painting_'}{name}"
+                        for name in paintings if name not in KZ}},
+        "geometry": {f"{quad}_{view}": f"geometry.geyser_text_{quad}_{view}" for quad in quads for view in views[quad]},
         "animations": {"text": "animation.geyser_text"},
         "scripts": {"animate": ["text"]},
         # Drawn back to front is not needed: the quads sit at different depths
